@@ -102,7 +102,7 @@ export function pushPanel(api, { compact = false } = {}) {
     box.append(head);
     if (st === 'on') { box.append(h('div', { class: 'push-on' }, ic('check', 18), '이 기기는 알림을 받고 있어'), h('button', { class: 'btn small ghost', onclick: async () => { const r = await P.disablePush(api); toast(r.msg); draw(); } }, '알림 끄기')); return; }
     if (st === 'ios-home') {
-      box.append(h('ol', { class: 'push-steps' },
+      box.append(h('p', { class: 'push-ios-note' }, '아이폰은 먼저 홈 화면에 추가해야 [알림 허용하기] 버튼이 생겨!'), h('ol', { class: 'push-steps' },
         h('li', {}, 'Safari 아래쪽 ', h('b', {}, '공유 버튼(□↑)'), '을 눌러'),
         h('li', {}, h('b', {}, '"홈 화면에 추가"'), '를 눌러 (안 보이면 목록을 아래로 내려 봐)'),
         h('li', {}, '홈 화면에 생긴 ', h('b', {}, '똥꼬양이 아이콘'), '으로 열어서 로그인하고'),

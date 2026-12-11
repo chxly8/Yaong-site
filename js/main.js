@@ -36,7 +36,8 @@ async function route() {
   me = await api.session();
   if (my !== routeSeq) return;
   if (!me && name !== 'entry') { location.hash = '#/entry'; return; }
-  if (me && !me.starter && name !== 'starter' && name !== 'entry')   // 관리자도 고양이를 골라야 보관함·고양이 바꾸기가 동작 { location.hash = '#/starter'; return; }
+  // 고양이를 아직 안 고른 사람(관리자 포함)은 먼저 고양이 고르기로
+  if (me && !me.starter && name !== 'starter' && name !== 'entry') { location.hash = '#/starter'; return; }
   if (me && !window.__pushR) { window.__pushR = 1; refreshPush(api); }   // 알림을 이미 허용한 기기는 구독을 조용히 다시 저장
   if (me && !window.__invL && api.listenInvites) { window.__invL = api.listenInvites(inv => showInviteCard(inv)); }
   if (me && !window.__notL && api.listenNotifs) { window.__notL = api.listenNotifs(n => {   // 새 알림이 오면 바로 띄움
@@ -208,7 +209,8 @@ async function homeScreen() {
   // 처음 시작한 사람(고양이를 막 고른 사람)에게 베타테스터 환영 팝업 한 번
   { let flag = false; try { flag = sessionStorage.getItem('yaong_beta_pop') === '1'; sessionStorage.removeItem('yaong_beta_pop'); } catch (e) {}
     // 이미 본 사람도 '폰 알림 안내'가 생긴 뒤 한 번 더 (pushAsked)
-    if (flag || !(me.settings || {}).betaSeen || !(me.settings || {}).pushAsked) setTimeout(async () => { if (!s.isConnected || document.querySelector('.beta-box')) { if (flag) try { sessionStorage.setItem('yaong_beta_pop', '1'); } catch (e) {} return; } const needBeta = flag || !(me.settings || {}).betaSeen; const needPush = !(me.settings || {}).pushAsked && (await pushState()) !== 'on'; if (needBeta) betaModal(api, needPush ? () => pushModal(api) : null); else if (needPush) pushModal(api); me.settings = { ...(me.settings || {}), betaSeen: true, pushAsked: true }; api.setSettings && api.setSettings(me.settings).catch(() => {}); }, 600); }
+    let pwaAsk = false; try { pwaAsk = isStandalone() && !localStorage.getItem('yaong_push_pwa'); } catch (e) {}
+    if (flag || !(me.settings || {}).betaSeen || !(me.settings || {}).pushAsked || pwaAsk) setTimeout(async () => { if (!s.isConnected || document.querySelector('.beta-box')) { if (flag) try { sessionStorage.setItem('yaong_beta_pop', '1'); } catch (e) {} return; } const needBeta = flag || !(me.settings || {}).betaSeen; const ps = await pushState(); const needPush = (!(me.settings || {}).pushAsked || pwaAsk) && ps !== 'on' && ps !== 'unsupported'; if (pwaAsk) try { localStorage.setItem('yaong_push_pwa', '1'); } catch (e) {} if (needBeta) betaModal(api, needPush ? () => pushModal(api) : null); else if (needPush) pushModal(api); me.settings = { ...(me.settings || {}), betaSeen: true, pushAsked: true }; api.setSettings && api.setSettings(me.settings).catch(() => {}); }, 600); }
   const wide = innerWidth > innerHeight;
   const st = miniStage(stage3, { kind: me.equip.char || 'yellow', acc: me.equip.acc, ground: true, cam: wide ? [0, 1.9, 6.6] : [0, 2.0, 9.0], look: [0, wide ? 0.95 : 1.0, 0], fov: 30,
     onTap: () => { bubble.textContent = LINES.poke[Math.floor(Math.random() * LINES.poke.length)]; st.main && st.main.jump(); } });

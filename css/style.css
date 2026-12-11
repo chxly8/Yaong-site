@@ -685,3 +685,4 @@ body:has(.room) #toast{top:calc(122px + env(safe-area-inset-top))}
 .beta-bubble{top:14px;font-size:15px;padding:7px 16px}
 @media (max-height:640px){.beta-stage-wrap .beta-stage{height:200px}}
 .beta-stage-wrap .beta-stage{height:215px}
+.push-ios-note{margin:0;font-weight:800;font-size:13px;color:#e07a2e;word-break:keep-all}
