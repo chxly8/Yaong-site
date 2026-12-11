@@ -14,12 +14,28 @@ async function makeIcon(port, kind, size) {
   return c.toDataURL('image/png');
 }
 
+// 브라우저 탭 아이콘: 배경 없이 고양이 얼굴만 크게
+async function makeFav(port, size) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d');
+  const img = new Image(); img.src = port; await img.decode();
+  const s = size * 1.55; x.drawImage(img, (size - s) / 2, -size * 0.14, s, s);
+  return c.toDataURL('image/png');
+}
+function setFav(url) {
+  document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]').forEach(l => l.remove());
+  const l = document.createElement('link'); l.rel = 'icon'; l.type = 'image/png'; l.href = url; document.head.append(l);
+}
+// 지난번에 만든 내 고양이 탭 아이콘을 바로 적용 (3D 그리기 전까지 기다리지 않게)
+try { const f = localStorage.getItem('yaong_fav'); if (f) setFav(f); } catch (e) {}
+
 export async function setAppIcon(kind) {
   if (!kind || applied === kind) return; applied = kind;
   try {
     const port = await renderPortrait(kind, [], { headOnly: true, size: 512 });
     const [i180, i192, i512] = await Promise.all([makeIcon(port, kind, 180), makeIcon(port, kind, 192), makeIcon(port, kind, 512)]);
+    const fav = await makeFav(port, 64);
     if (applied !== kind) return;
+    setFav(fav); try { localStorage.setItem('yaong_fav', fav); } catch (e) {}
     // 아이폰: apple-touch-icon
     let l = document.querySelector('link[rel="apple-touch-icon"]');
     if (!l) { l = document.createElement('link'); l.rel = 'apple-touch-icon'; document.head.append(l); }
