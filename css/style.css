@@ -581,7 +581,7 @@ body:has(.room) #toast{top:calc(122px + env(safe-area-inset-top))}
 .cc-th{width:52px;height:52px;border-radius:16px;background:#fff;border:3px solid transparent;box-shadow:var(--shadow);display:grid;place-items:center}
 .cc-th.on{border-color:#ffb066;background:#fff6ea}
 /* ---------- 관리자: 지정석 지도 ---------- */
-.seat-map{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+
 .seat-cell{display:flex;flex-direction:column;align-items:center;gap:1px;background:#f4f1ec;border:0;border-radius:10px;padding:6px 2px;font-size:11.5px;font-weight:800;color:#a0907e;min-width:0}
 .seat-cell i{font-style:normal;font-size:11px;color:#b9a48e}
 .seat-cell span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -590,7 +590,6 @@ body:has(.room) #toast{top:calc(122px + env(safe-area-inset-top))}
 @media (min-width:760px){
   .admin{grid-template-columns:repeat(2,minmax(0,1fr))}
   .admin > .card.wide{grid-column:1/-1}
-  .admin > .card.wide .seat-map{grid-template-columns:repeat(7,1fr)}
 }
 .admin .item-row .grow{min-width:0}
 .admin .item-row .grow b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
@@ -638,3 +637,51 @@ body:has(.room) #toast{top:calc(122px + env(safe-area-inset-top))}
 .beta-love{margin:0;font-size:16px;font-weight:900;color:#ff6b8a}
 .beta-stage{width:100%;height:190px;border-radius:20px;background:radial-gradient(circle at 50% 75%,#fff3df,#ffe1ec);overflow:hidden}
 @media (max-height:640px){.beta-stage{height:140px}.beta-title{font-size:17px}}
+.gm-top .gm-look{display:flex;align-items:center;gap:4px;border:0;border-radius:999px;background:#fff;box-shadow:var(--shadow);padding:6px 11px;font-size:12.5px;font-weight:800;color:var(--ink2)}
+.gm-lineup{max-height:min(56vh,460px);overflow:auto;grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}
+
+/* 관리자 지정석 지도: 실제 스터디카페 배치 그대로 (20m × 16m 방을 위에서 본 모습) */
+.seat-map{position:relative;width:100%;aspect-ratio:20/16;background:repeating-linear-gradient(0deg,#f6f2ec 0 22px,#efe9e0 22px 23px);border-radius:14px;border:3px solid #d9cfc2;overflow:hidden}
+.seat-map .seat-cell{position:absolute;transform:translate(-50%,-50%);width:9.2%;height:9.5%;padding:2px 1px;border-radius:7px;background:#fff;border:2px solid #d9cfc2;box-shadow:0 2px 0 #e4d9cb;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;font-size:clamp(8px,1.6vw,11.5px);line-height:1.15}
+.seat-map .seat-cell i{font-size:clamp(7px,1.3vw,10px)}
+.seat-map .seat-cell.on{background:#eef3ff;border-color:#9fb8d8}
+.seat-map .seat-cell.me{background:#fff1e0;border-color:#ff9f4a}
+.seat-map .sm-window{position:absolute;left:8%;right:8%;top:0;height:3.5%;background:#cfe9ff;border-radius:0 0 6px 6px;text-align:center;font-size:10px;font-weight:800;color:#5a7ea8;line-height:1.9}
+.seat-map .sm-focus{position:absolute;left:76.5%;width:22%;top:6%;height:30%;border:2px dashed #c9a8ff;border-radius:10px;font-size:10px;font-weight:800;color:#9a7fd0;padding:2px 5px}
+.seat-map .sm-tag{position:absolute;transform:translate(-50%,-50%);font-size:10px;font-weight:800;color:#8a7a68;background:#e9e2d6;border-radius:6px;padding:2px 6px;white-space:nowrap}
+.seat-map .sm-tag.locker{writing-mode:vertical-rl;padding:6px 2px}
+.seat-map .sm-front{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:10px;font-weight:800;color:#b9a48e;padding:2px}
+.seat-map{max-width:680px;margin:0 auto}
+/* 폰 잠금화면 알림 안내 */
+.push-panel{width:100%;background:#fff8ee;border:2px solid #ffe0b8;border-radius:16px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;text-align:left}
+.push-panel .push-head{display:flex;gap:10px;align-items:center}
+.push-panel .push-head b{font-size:14.5px}
+.push-panel .push-head .muted{font-size:12px;line-height:1.4;word-break:keep-all}
+.push-panel .push-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:3px;font-size:13px;line-height:1.5;word-break:keep-all}
+.push-panel .push-on{display:flex;align-items:center;gap:5px;font-weight:800;color:#5f9e50;font-size:13px}
+.push-panel .push-btn{display:flex;align-items:center;justify-content:center;gap:4px}
+.push-panel.compact{margin:0 0 4px}
+.beta .push-panel{margin-top:2px}
+.beta-box .list.beta{max-height:min(82vh,760px);overflow:auto}
+.beta-text span,.beta-mail span{display:inline-block}
+.beta-text,.beta-love,.beta-title{text-wrap:balance}
+.beta-mail{display:flex;align-items:center;gap:10px;width:100%;background:#fff0ee;border:2px dashed #ffb3a8;border-radius:16px;padding:9px 12px;text-align:left}
+.beta-mail p{margin:0;font-size:13.5px;line-height:1.55;color:var(--ink2);word-break:keep-all}
+.beta-mail b{color:#e5484d}
+.beta-love{line-height:1.45}
+.push-pop{text-align:center;align-items:center;gap:10px}
+.push-pop-bell{width:84px;height:84px;border-radius:50%;background:#fff3d9;display:grid;place-items:center;animation:bellwig 1.6s ease-in-out infinite}
+@keyframes bellwig{0%,60%,100%{transform:rotate(0)}10%{transform:rotate(14deg)}20%{transform:rotate(-12deg)}30%{transform:rotate(8deg)}40%{transform:rotate(-5deg)}}
+.push-pop .push-head{display:none}
+.push-panel{flex-shrink:0}
+.beta-stage-wrap{position:relative;width:100%;padding-top:58px}
+.beta-stage-wrap .beta-stage{height:200px}
+.beta-bubble{position:absolute;top:0;left:50%;transform:translateX(-50%);background:#fff;border:2.5px solid #ffb3c4;border-radius:20px;padding:8px 18px;font-weight:900;font-size:15.5px;line-height:1.4;color:#ff6b8a;white-space:nowrap;box-shadow:0 4px 0 #ffd6e0;z-index:2;animation:bubbob 2.2s ease-in-out infinite}
+.beta-bubble::after{content:'';position:absolute;left:50%;bottom:-11px;width:16px;height:16px;background:#fff;border-right:2.5px solid #ffb3c4;border-bottom:2.5px solid #ffb3c4;transform:translateX(-50%) rotate(45deg);border-bottom-right-radius:4px}
+@keyframes bubbob{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-4px)}}
+@media (max-height:640px){.beta-stage-wrap .beta-stage{height:150px}}
+.beta-stage-wrap{padding-top:0}
+.beta-stage-wrap .beta-stage{height:250px}
+.beta-bubble{top:14px;font-size:15px;padding:7px 16px}
+@media (max-height:640px){.beta-stage-wrap .beta-stage{height:200px}}
+.beta-stage-wrap .beta-stage{height:215px}

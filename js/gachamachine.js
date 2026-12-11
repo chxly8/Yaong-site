@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GACHA_MACHINES, ITEM, FIVE_MULT } from './catalog.js';
 import { RARITY } from './data.js';
 import { itemIcon } from './itemicons.js';
-import { h, toast, modal, updateWallet } from './ui.js';
+import { h, toast, modal, updateWallet, itemThumb, rarityBadge } from './ui.js';
 import { ic } from './icons.js';
 
 const T = (c, o = {}) => new THREE.MeshToonMaterial({ color: c, ...o });
@@ -42,6 +42,15 @@ async function posterTex(M, kind) {
     }
   })();
   return tex;
+}
+// 가챠(기계·가게 랜덤 뽑기) 안에 든 아이템 크게 보기: 보유 표시 + 확률
+export async function lineupModal(api, me, src, name) {
+  const owned = new Set((await api.inventory().catch(() => [])).map(x => x.item));
+  const ids = Object.values(ITEM).filter(i => i.src === src).sort((a, b) => 'legend rare common'.indexOf(a.rarity) - 'legend rare common'.indexOf(b.rarity));
+  const has = r => ids.some(i => i.rarity === r);
+  const odds = has('legend') ? '일반 70% · 레어 25% · 전설 5%' : has('rare') ? '일반 · 레어' : '';
+  return modal(name + ' 안에 든 것', h('div', { class: 'list' }, h('p', { class: 'muted', style: { margin: 0 } }, `가진 것 ${ids.filter(i => owned.has(i.id)).length}/${ids.length}` + (odds ? ' · ' + odds : '')),
+    h('div', { class: 'grid gm-lineup' }, ...ids.map(it => h('div', { class: 'slot-item' + (owned.has(it.id) ? ' on' : '') }, itemThumb(it.id, me.equip.char || me.starter || 'yellow'), it.name, h('div', {}, rarityBadge(it.rarity), owned.has(it.id) ? h('span', { class: 'lock-tag' }, '보유') : null))))));
 }
 export function buildMachine(mid, kind = 'yellow') {
   const M = GACHA_MACHINES.find(m => m.id === mid);
@@ -98,7 +107,7 @@ export function playMachine({ root, camera, controls, machine, api, me, onDone, 
   const have = () => +(document.getElementById('w-melchi')?.textContent ?? me.melchi);
   const draw = () => {
     ui.innerHTML = '';
-    const top = h('div', { class: 'gm-top' }, h('b', {}, M.name), h('button', { class: 'gm-x', 'aria-label': '나가기', onclick: () => close() }, '✕'));
+    const top = h('div', { class: 'gm-top' }, h('b', {}, M.name), state === 'pick' ? h('button', { class: 'gm-look', onclick: () => lineup() }, ic('search', 18), '안에 뭐가 있어?') : null, h('button', { class: 'gm-x', 'aria-label': '나가기', onclick: () => close() }, '✕'));
     ui.append(top);
     if (state === 'pick' && done) ui.append(h('div', { class: 'gm-bot' }, h('div', { class: 'allclear' }, ic('goldfish', 20), ' 올클리어! 이 기계는 다 모았어'), h('button', { class: 'btn ghost', onclick: () => close() }, '돌아가기')));
     else if (state === 'pick') ui.append(h('div', { class: 'gm-bot' }, h('p', {}, '몇 번 돌릴까?'), h('div', { class: 'row' },
@@ -108,6 +117,7 @@ export function playMachine({ root, camera, controls, machine, api, me, onDone, 
     if (state === 'wait') ui.append(h('div', { class: 'gm-bot' }, h('p', {}, '데굴데굴…')));
     if (state === 'open') ui.append(h('div', { class: 'gm-bot' }, h('p', {}, out.length > 1 ? '캡슐을 눌러서 열어봐!' : '캡슐을 눌러서 열어봐!'), out.length > 1 ? h('button', { class: 'btn ghost', onclick: () => out.filter(c => !c.userData.opened).forEach(openCap) }, '모두 열기') : null));
   };
+  const lineup = () => lineupModal(api, me, mid, M.name);
   draw();
   // 손잡이 돌리기: 화면에서 손잡이 중심을 기준으로 각도 변화만큼
   const cw = new THREE.Vector3(); let dragA = null;

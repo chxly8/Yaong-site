@@ -1,3 +1,4 @@
+import { lineupModal } from './gachamachine.js';
 // 상점가 화면 조각: 가게 메뉴 · 카탈로그(확정 구매) · 뽑기 결과 · 입어보기
 import { h, toast, modal, confirmBox, updateWallet, miniStage } from './ui.js';
 import { ic, L } from './icons.js';
@@ -94,6 +95,7 @@ export async function shopMenu(shop, ctx, { say, staffSay } = {}) {
     done ? h('div', { class: 'allclear' }, ic('goldfish', 20), ' 올클리어! 여긴 다 모았어') : null,
     h('button', { class: 'btn block', disabled: done || have() < P, onclick: () => pull(1) }, `"${shop.ask}"`, h('small', { style: { marginLeft: '6px' } }, ic('fish', 16), ` ${P}`)),
     h('button', { class: 'btn block pink', disabled: done || have() < P * FIVE_MULT, onclick: () => pull(5) }, '5연뽑 ', h('small', {}, ic('fish', 16), ` ${P * FIVE_MULT} (1회 공짜)`)),
+    h('button', { class: 'btn ghost block', onclick: () => lineupModal(ctx.api, ctx.me, shop.id, shop.name) }, L('search', '안에 뭐가 있어?')),
     h('button', { class: 'btn ghost block', onclick: () => { m.close(); catalogModal([shop.id], ctx, `${shop.name} 카탈로그`); } }, L('storage', '카탈로그 보고 골라 사기')),
     h('p', { class: 'muted', style: { margin: 0, fontSize: '12px' } }, '랜덤은 멸치로! 가진 게 또 나오면 일반은 멸치 절반, 레어는 황금멸치 1, 전설은 2로 돌려줘. 다 모으면 황금멸치 5!')));
   return m;

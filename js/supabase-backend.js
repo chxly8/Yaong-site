@@ -152,6 +152,8 @@ export class SupabaseBackend {
   async unreadNotifs() { const l = await this.notifications().catch(() => []); return l.filter(n => !n.read || (n.kind === 'gift' && !n.claimed)).length; }
   async readNotifs() { return this.safe(() => this.rpc('read_notifications')); }
   async claimGift(nid) { return this.safe(() => this.rpc('claim_gift', { p_nid: nid })); }
+  async savePush({ endpoint, p256dh, auth }) { return this.safe(() => this.rpc('save_push_sub', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth })); }
+  async deletePush(endpoint) { return this.safe(() => this.rpc('delete_push_sub', { p_endpoint: endpoint })); }
   async sendFeedback(text) { return this.safe(() => this.rpc('send_feedback', { p_text: text })); }
   async donateTry() { return this.safe(() => this.rpc('donate_try')); }
   async adminNotice(text) { return this.safe(() => this.rpc('admin_notice', { p_text: text })); }

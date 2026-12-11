@@ -632,7 +632,7 @@ async function room3D(app, room, { api, me, refreshMe }) {
   };
   raf = requestAnimationFrame(loop);
   drawHud();
-  window.__room = { staffMenu, songRequest, say, setSkyHour, camera, controls, W, seats: W.seats, sitAt, startBtn, myCat, S, drawHud, endBtn };
+  window.__room = { useMachine, staffMenu, songRequest, say, setSkyHour, camera, controls, W, seats: W.seats, sitAt, startBtn, myCat, S, drawHud, endBtn };
   if (room.type === 'study') toast(`스터디카페에 왔어! 네 지정좌석은 ${mySeatNum}번이야`);
   const onHide = () => { if (document.visibilityState === 'hidden' && S.sid) S.beat(); };
   document.addEventListener('visibilitychange', onHide);

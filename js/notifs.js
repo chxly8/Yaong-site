@@ -11,7 +11,8 @@ const KIND = { friend: ['friends', '#e3f7ec'], invite: ['invite', '#e3f0ff'], gi
 export async function notifsScreen({ api, me, refreshMe, app }) {
   const s = h('div', { class: 'screen notifs' }, topbar('알림', { right: wallet(me) }));
   const adminBox = h('div', { class: 'list' }); const list = h('div', { class: 'list notif-list' });
-  s.append(h('p', { class: 'muted', style: { margin: '0 4px' } }, '최근 알림 20개까지 보여줘. 관리자 선물은 [받기]를 눌러야 들어와!'), adminBox, list);
+  const pushBox = h('div', {}); import('./homeextra.js').then(m => pushBox.append(m.pushPanel(api, { compact: true })));
+  s.append(h('p', { class: 'muted', style: { margin: '0 4px' } }, '최근 알림 20개까지 보여줘. 관리자 선물은 [받기]를 눌러야 들어와!'), pushBox, adminBox, list);
   app.append(s);
 
   const goWhere = async w => {

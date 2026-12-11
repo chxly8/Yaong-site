@@ -11,7 +11,9 @@ import { withItem } from './shopui.js';
 import { showInviteCard } from './invite.js';
 import { ic, L, sticker } from './icons.js';
 import { notifsScreen } from './notifs.js';
-import { infoModal, donateModal, betaModal } from './homeextra.js';
+import { infoModal, donateModal, betaModal, pushModal } from './homeextra.js';
+import { refreshPush, pushState, isStandalone } from './push.js';
+import { setAppIcon } from './appicon.js';
 
 const app = document.getElementById('app');
 let api, me, cleanup = null, prevSeen = null;
@@ -23,14 +25,19 @@ const routes = {
   entry: entryScreen, starter: starterScreen, home: homeScreen, profile: profileScreen, friends: friendsScreen, friend: friendProfileScreen,
   stats: statsScreen, gacha: () => { location.hash = '#/shop'; }, shop: shopScreen, storage: storageScreen, rooms: roomsScreen, newroom: newRoomScreen, room: roomScreen, admin: adminScreen, notifs: () => notifsScreen({ api, me, refreshMe, app }),
 };
+let routeSeq = 0;   // 화면 전환이 겹치면(새로고침 직후 등) 늦게 끝난 옛 화면은 바로 정리 → 상점가 조이스틱이 가려지던 문제 방지
 async function route() {
+  const my = ++routeSeq;
   const [name, arg] = (location.hash.replace(/^#\/?/, '') || 'home').split('/');
   document.querySelectorAll('.modal-bg').forEach(m => m.remove());
   if (cleanup) { try { await cleanup(); } catch (e) { console.warn(e); } cleanup = null; }
+  if (my !== routeSeq) return;
   app.className = '';
   me = await api.session();
+  if (my !== routeSeq) return;
   if (!me && name !== 'entry') { location.hash = '#/entry'; return; }
-  if (me && !me.starter && me.role !== 'admin' && name !== 'starter' && name !== 'entry') { location.hash = '#/starter'; return; }
+  if (me && !me.starter && name !== 'starter' && name !== 'entry')   // 관리자도 고양이를 골라야 보관함·고양이 바꾸기가 동작 { location.hash = '#/starter'; return; }
+  if (me && !window.__pushR) { window.__pushR = 1; refreshPush(api); }   // 알림을 이미 허용한 기기는 구독을 조용히 다시 저장
   if (me && !window.__invL && api.listenInvites) { window.__invL = api.listenInvites(inv => showInviteCard(inv)); }
   if (me && !window.__notL && api.listenNotifs) { window.__notL = api.listenNotifs(n => {   // 새 알림이 오면 바로 띄움
     if (n.kind === 'donate') toast(`${n.nick}님이 후원을 시도했습니다!`, 'gold', 'won');
@@ -43,7 +50,7 @@ async function route() {
   }); }
   const fn = routes[name] || homeScreen;
   app.innerHTML = '';
-  try { cleanup = await fn(arg) || null; } catch (e) { console.error(e); app.append(h('div', { class: 'screen' }, h('p', {}, '문제가 생겼어 ' + e.message), h('button', { class: 'btn', onclick: () => location.hash = '#/home' }, '홈으로'))); }
+  try { const c = await fn(arg) || null; if (my !== routeSeq) { try { c && c(); } catch (e) {} return; } cleanup = c; } catch (e) { console.error(e); app.append(h('div', { class: 'screen' }, h('p', {}, '문제가 생겼어 ' + e.message), h('button', { class: 'btn', onclick: () => location.hash = '#/home' }, '홈으로'))); }
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
@@ -197,9 +204,11 @@ async function homeScreen() {
     h('button', { class: 'mini-ic', 'aria-label': '후원', onclick: () => donateModal(api, me) }, ic('won', 34))));
   s.append(head, stageBox, h('button', { class: 'btn block go-study', onclick: () => location.hash = '#/rooms' }, L('pencil', '공부하러 가자옹', 28)));
   app.append(s);
+  setTimeout(() => setAppIcon(me.equip.char || me.starter || 'yellow'), 1200);   // 홈 화면에 추가할 때 아이콘 = 내 고양이
   // 처음 시작한 사람(고양이를 막 고른 사람)에게 베타테스터 환영 팝업 한 번
   { let flag = false; try { flag = sessionStorage.getItem('yaong_beta_pop') === '1'; sessionStorage.removeItem('yaong_beta_pop'); } catch (e) {}
-    if (flag || (me.role !== 'admin' && !(me.settings || {}).betaSeen)) { setTimeout(() => betaModal(), 600); api.setSettings && api.setSettings({ ...(me.settings || {}), betaSeen: true }).catch(() => {}); me.settings = { ...(me.settings || {}), betaSeen: true }; } }
+    // 이미 본 사람도 '폰 알림 안내'가 생긴 뒤 한 번 더 (pushAsked)
+    if (flag || !(me.settings || {}).betaSeen || !(me.settings || {}).pushAsked) setTimeout(async () => { if (!s.isConnected || document.querySelector('.beta-box')) { if (flag) try { sessionStorage.setItem('yaong_beta_pop', '1'); } catch (e) {} return; } const needBeta = flag || !(me.settings || {}).betaSeen; const needPush = !(me.settings || {}).pushAsked && (await pushState()) !== 'on'; if (needBeta) betaModal(api, needPush ? () => pushModal(api) : null); else if (needPush) pushModal(api); me.settings = { ...(me.settings || {}), betaSeen: true, pushAsked: true }; api.setSettings && api.setSettings(me.settings).catch(() => {}); }, 600); }
   const wide = innerWidth > innerHeight;
   const st = miniStage(stage3, { kind: me.equip.char || 'yellow', acc: me.equip.acc, ground: true, cam: wide ? [0, 1.9, 6.6] : [0, 2.0, 9.0], look: [0, wide ? 0.95 : 1.0, 0], fov: 30,
     onTap: () => { bubble.textContent = LINES.poke[Math.floor(Math.random() * LINES.poke.length)]; st.main && st.main.jump(); } });
@@ -293,7 +302,7 @@ async function profileView(u, mine) {
   }
   // 고양이 바꾸기: 황금멸치 30, 지금 고양이가 울면서 "진짜 바꿀거에요?"
   async function changeCatFlow() {   // 큰 미리보기(끌어서 돌려 보기) + 좌우 화살표·아래 발바닥 버튼으로 고르기
-    const curK = me.equip.char || me.starter; const opts = CAT_ORDER.filter(k => k !== curK); let i = 0;
+    const curK = me.equip.char || me.starter || 'yellow'; const opts = CAT_ORDER.filter(k => k !== curK); let i = 0;
     const enough = me.gold >= CAT_CHANGE_GOLD;
     const stage = h('div', { class: 'cc-stage' }); const name = h('b', { class: 'cc-name' }); const dots = h('div', { class: 'cc-thumbs' });
     const prev = h('button', { class: 'cc-arrow l', 'aria-label': '이전 고양이', onclick: () => go(i - 1) }, ic('back', 26));
@@ -313,13 +322,13 @@ async function profileView(u, mine) {
     go(0);
   }
   async function cryConfirm(k) {
-    const curK = me.equip.char || me.starter, cur = CHARACTERS.find(x => x.kind === curK), nw = CHARACTERS.find(x => x.kind === k);
+    const curK = me.equip.char || me.starter || 'yellow', cur = CHARACTERS.find(x => x.kind === curK), nw = CHARACTERS.find(x => x.kind === k);
     const stage = h('div', { class: 'cry-stage' }, h('i', { class: 'tear l' }), h('i', { class: 'tear r' }));
     const m = modal(null, h('div', { class: 'list', style: { textAlign: 'center' } }, stage,
       h('b', { style: { fontSize: '19px' } }, '진짜 바꿀거에요?'),
       h('p', { class: 'muted', style: { margin: 0 } }, `${cur.name}가 눈물을 글썽이고 있어… ${nw.name}로 바꾸면 황금멸치 ${CAT_CHANGE_GOLD}마리가 들어.`),
       h('div', { class: 'row' }, h('button', { class: 'btn grow', onclick: () => { m.close(); st2.dispose(); toast(`${cur.name}가 기뻐해!`, 'good'); } }, '안 바꿀래'),
-        h('button', { class: 'btn ghost grow', onclick: async () => { const r = await api.changeCat(k); if (!r.ok) return toast(r.msg); st2.dispose(); m.close(); await refreshMe(); toast(`${nw.name}와 함께하게 됐어!`, 'good'); route(); } }, '바꿀래'))), { onClose: () => st2.dispose() });
+        h('button', { class: 'btn ghost grow', onclick: async () => { const r = await api.changeCat(k); if (!r.ok) return toast(r.msg); st2.dispose(); m.close(); await refreshMe(); toast(`${nw.name}와 함께하게 됐어!`, 'good'); setAppIcon(k); if (isStandalone()) setTimeout(() => toast('홈 화면 아이콘은 사이트를 홈 화면에 다시 추가하면 바뀌어!', '', 'paws'), 2200); route(); } }, '바꿀래'))), { onClose: () => st2.dispose() });
     const st2 = miniStage(stage, { kind: curK, acc: me.equip.acc, cam: [0, 1.5, 4.6], look: [0, 1.3, 0], fov: 30 });
     st2.main && (st2.main.sad = true);
   }
@@ -499,9 +508,9 @@ function resultGrid(results) {
 /* ================= 보관함 ================= */
 async function storageScreen() {
   me = await api.me(); app.className = 'storage-wide';
-  const kind = me.equip.char || 'yellow';
+  const kind = me.equip.char || me.starter || 'yellow';
   const inv = await api.inventory(); const owned = new Map(inv.map(x => [x.item, x.count]));
-  let tab = 'hair', sub = 'all', look = { char: me.equip.char, acc: [...me.equip.acc] };
+  let tab = 'hair', sub = 'all', look = { char: me.equip.char || me.starter || 'yellow', acc: [...(me.equip.acc || [])] };
   let showAll = (() => { try { return localStorage.getItem('yaong_show_unowned') !== '0'; } catch (e) { return true; } })();
   const TABS = [['hair', '머리', ['hair']], ['hat', '모자·목', ['hat']], ['outfit', '의상', ['outfit']], ['acc', '악세사리', ['acc']], ['bag', '가방·키링', ['bag', 'key']], ['room', '공부방 소품', ['pen', 'book', 'sleeve', 'ear', 'fig']], ['bg', '홈 배경', ['bg']], ['emoji', '이모지', ['emoji']]];
   const SUBS = { bag: [['all', '전체'], ['bag', '가방'], ['key', '키링']], room: [['all', '전체'], ['pen', '필기구'], ['book', '책'], ['sleeve', '컵홀더'], ['ear', '이어폰'], ['fig', '피규어']] };
@@ -655,14 +664,18 @@ async function adminScreen() {
       h('button', { class: 'btn small', onclick: () => giftModal(u) }, '선물'), h('button', { class: 'btn small ghost', onclick: () => seatModal(null, u) }, '자리'), h('button', { class: 'btn small ghost', onclick: () => pwModal(u) }, '비번'))));
     // 스터디카페 지정석 지도 (번호 + 닉네임) — 누르면 그 자리 주인을 바꿀 수 있음
     const sm = await api.seatMap(); seatBox.innerHTML = '';
-    for (let n = 1; n <= 28; n++) { const o = sm[n]; seatBox.append(h('button', { class: 'seat-cell' + (o ? ' on' : ''), onclick: () => seatModal(n, o ? allUsers.find(u => u.id === o.uid) : null) }, h('i', {}, n), h('span', {}, o ? o.nick : '빈자리'))); }
+    // 실제 스터디카페와 같은 배치: 4줄 × 6자리 + 오른쪽 뒤 포커스존 4자리 (위쪽이 창문, 아래쪽이 입구 쪽)
+    const P = (x, z) => ({ left: ((x + 10) / 20 * 100) + '%', top: ((z + 8) / 16 * 100) + '%' });
+    seatBox.append(h('div', { class: 'sm-window' }, '창문'), h('div', { class: 'sm-focus' }, '포커스존'), h('div', { class: 'sm-tag', style: P(8.2, 5.4) }, '키오스크'), h('div', { class: 'sm-tag', style: P(-8.4, 6.9) }, '카운터'), h('div', { class: 'sm-tag locker', style: P(9.4, 1.0) }, '사물함'), h('div', { class: 'sm-front' }, '앞 (카메라 쪽)'));
+    const SPOTS = []; for (const rz of [-5.6, -3.0, -0.4, 2.2]) for (let c = 0; c < 6; c++) SPOTS.push([-6.6 + c * 2.0, rz]); for (const rz of [-5.6, -3.0]) for (const x of [6.3, 8.3]) SPOTS.push([x, rz]);
+    SPOTS.forEach(([x, z], i) => { const n = i + 1, o = sm[n]; seatBox.append(h('button', { class: 'seat-cell' + (o ? ' on' : '') + (o && o.uid === me.id ? ' me' : ''), style: P(x, z + 0.3), onclick: () => seatModal(n, o ? allUsers.find(u => u.id === o.uid) : null) }, h('i', {}, n), h('span', {}, o ? o.nick : '빈자리'))); });
     const logs = await api.giftLogs(); logBox.innerHTML = '';
     if (!logs.length) logBox.append(h('div', { class: 'muted' }, '아직 선물 기록이 없어'));
     logs.forEach(l => logBox.append(h('div', { class: 'muted' }, `${new Date(l.at).toLocaleString()} @${l.to}: ${l.melchi ? '멸치 ' + l.melchi + ' ' : ''}${l.gold ? '황금멸치 ' + l.gold + ' ' : ''}${l.item ? ALL_ITEMS[l.item].name : ''} ${l.note || ''}`)));
   };
   const giftModal = u => {
     const mi = h('input', { class: 'input', type: 'number', placeholder: '멸치', min: 0 }), gi = h('input', { class: 'input', type: 'number', placeholder: '황금멸치', min: 0 });
-    const sel = h('select', { class: 'input' }, h('option', { value: '' }, '아이템 선물 안 함'), ...Object.values(ALL_ITEMS).map(i => h('option', { value: i.id }, `[${TYPE_LABEL[i.type]}] ${i.name}`)));
+    const sel = h('select', { class: 'input' }, h('option', { value: '' }, '아이템 선물 안 함'), ...Object.values(ALL_ITEMS).filter(i => i.type !== 'char' && !i.id.startsWith('char_')).map(i => h('option', { value: i.id }, `[${TYPE_LABEL[i.type]}] ${i.name}`)));   // 고양이는 선물 불가
     const note = h('input', { class: 'input', placeholder: '메모 (예: 이벤트 1등)' });
     const m = modal(`${u.nick}에게 선물`, h('div', { class: 'list' }, h('div', { class: 'row' }, mi, gi), sel, note,
       h('button', { class: 'btn block', onclick: async () => { await api.gift(u.id, { melchi: +mi.value || 0, gold: +gi.value || 0, item: sel.value || null, note: note.value }); toast('선물을 알림으로 보냈어 (받기를 눌러야 들어가)', 'good'); m.close(); draw(); } }, '보내기')));

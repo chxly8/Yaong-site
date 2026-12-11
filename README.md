@@ -78,3 +78,18 @@ python3 -m http.server 8000
   - 방 이름 직접 정하기, 디데이 설정 저장
 - 로그인은 아이디로 하고, 적어준 이메일은 연락·비밀번호 도움용으로 가입 신청서에 따로 보관해.
 - `seed.sql` 은 `js/data.js` 에서 `node supabase/gen_seed.mjs` 로 다시 만들 수 있어.
+
+
+## 폰 잠금화면 알림 (웹 푸시) 켜기
+
+1. SQL Editor에 `supabase/schema.sql` 전체를 붙여넣고 Run (push_subscriptions 표가 생김, 기존 데이터 그대로)
+2. Edge Functions → Deploy a new function → Via Editor → 이름 `push` → `supabase/functions/push/index.ts` 내용 붙여넣기 → Deploy
+3. Edge Functions → Secrets 에 두 개 추가
+   - `VAPID_PUBLIC_KEY` = config.js 에 있는 공개키
+   - `VAPID_PRIVATE_KEY` = 따로 받은 비밀키 (사이트 코드/깃허브에 절대 넣지 말 것)
+4. Database → Webhooks → Create a new hook
+   - Table: `notifications`, Events: Insert
+   - Type: Supabase Edge Functions → `push`
+5. 깃허브에 바뀐 파일 업로드: index.html, config.js, sw.js, manifest.webmanifest, img/, js/, css/
+
+아이폰은 Safari → 공유 → "홈 화면에 추가" 한 뒤 그 아이콘으로 열어야 알림 허용 버튼이 동작해 (iOS 16.4+).

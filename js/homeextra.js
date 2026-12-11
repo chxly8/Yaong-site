@@ -93,28 +93,67 @@ export function donateModal(api, me) {
   };
 }
 
+// 폰 잠금화면 알림 켜기 안내 (베타 팝업 · 알림 탭에서 같이 씀)
+export function pushPanel(api, { compact = false } = {}) {
+  const box = h('div', { class: 'push-panel' + (compact ? ' compact' : '') });
+  const draw = async () => {
+    const P = await import('./push.js'); const st = await P.pushState(); box.innerHTML = '';
+    const head = h('div', { class: 'push-head' }, ic('bell', 26), h('div', {}, h('b', {}, '폰 잠금화면 알림 받기'), h('div', { class: 'muted' }, '친구 신청 · 초대 · 관리자 선물 · 자리 변경 · 공지가 폰에 바로 떠')));
+    box.append(head);
+    if (st === 'on') { box.append(h('div', { class: 'push-on' }, ic('check', 18), '이 기기는 알림을 받고 있어'), h('button', { class: 'btn small ghost', onclick: async () => { const r = await P.disablePush(api); toast(r.msg); draw(); } }, '알림 끄기')); return; }
+    if (st === 'ios-home') {
+      box.append(h('ol', { class: 'push-steps' },
+        h('li', {}, 'Safari 아래쪽 ', h('b', {}, '공유 버튼(□↑)'), '을 눌러'),
+        h('li', {}, h('b', {}, '"홈 화면에 추가"'), '를 눌러 (안 보이면 목록을 아래로 내려 봐)'),
+        h('li', {}, '홈 화면에 생긴 ', h('b', {}, '똥꼬양이 아이콘'), '으로 열어서 로그인하고'),
+        h('li', {}, '홈 화면 오른쪽 ', h('b', {}, '알림'), ' 탭 → ', h('b', {}, '[알림 허용하기]'), ' → "허용"')),
+        h('p', { class: 'muted', style: { margin: 0, fontSize: '12px' } }, '아이폰은 홈 화면에 추가한 사이트만 알림을 받을 수 있어 (iOS 16.4 이상)'));
+      return;
+    }
+    if (st === 'unsupported') { box.append(h('p', { class: 'muted', style: { margin: 0 } }, '이 브라우저는 폰 알림을 지원하지 않아. 안드로이드는 크롬, 아이폰은 Safari로 열어줘')); return; }
+    if (st === 'denied') { box.append(h('p', { class: 'muted', style: { margin: 0 } }, '알림이 차단돼 있어. 폰(또는 브라우저) 설정 → 사이트 알림에서 이 사이트를 "허용"으로 바꾼 뒤 다시 눌러줘'), h('button', { class: 'btn small', onclick: draw }, '다시 확인')); return; }
+    box.append(h('p', { class: 'muted', style: { margin: 0, fontSize: '12.5px' } }, '아래 버튼을 누르고, 뜨는 창에서 "허용"을 눌러줘. 언제든 알림 탭에서 끌 수 있어.'),
+      h('button', { class: 'btn block push-btn', onclick: async e => { e.target.disabled = true; const r = await P.enablePush(api); toast(r.msg, r.ok ? 'good' : '', 'bell'); draw(); } }, ic('bell', 20), ' 알림 허용하기'));
+  };
+  draw(); return box;
+}
+
 // 베타테스터 환영 팝업 (고양이를 고른 직후 한 번): 아래에서 다섯 고양이가 빙글빙글 돌며 춤춤
-export function betaModal() {
+export function betaModal(api, onDone = null) {
   const stage = h('div', { class: 'beta-stage' });
   const body = h('div', { class: 'list beta' },
     h('div', { class: 'beta-badge' }, 'BETA TESTER'),
     h('b', { class: 'beta-title' }, '당신은 ‘똥꼬양이 공부시키기’의', h('br'), '베타테스터로 선정되셨습니다!!'),
-    h('p', { class: 'beta-text' }, '사이트를 재미있게 즐긴 후, 감상평이나 의견을 자유롭게 알려주세요.', h('br'), '상점가 분수 옆 빨간 우체통에 편지를 넣으면 제작자에게 바로 가요!'),
-    h('p', { class: 'beta-love' }, '다들 사랑합니다💖 기말고사 화이팅!!'),
-    stage);
+    h('p', { class: 'beta-text' }, h('span', {}, '사이트를 재미있게 즐긴 후'), h('br'), h('span', {}, '감상평이나 의견을 자유롭게 알려주세요.')),
+    h('div', { class: 'beta-mail' }, ic('mailbox', 30), h('p', {}, h('span', {}, '상점가 분수 옆'), ' ', h('b', {}, '빨간 우체통'), '에', h('br'), h('span', {}, '편지를 넣으면 제작자에게 바로 가요!'))),
+    h('div', { class: 'beta-stage-wrap' }, stage, h('div', { class: 'beta-bubble' }, '다들 사랑합니다💖', h('br'), '기말고사 화이팅!!')));
   let st = null, raf = 0, alive = true;
-  const m = modal(null, body, { onClose: () => { alive = false; cancelAnimationFrame(raf); st && st.dispose(); } });
+  let done = false; const finish = () => { if (done) return; done = true; alive = false; cancelAnimationFrame(raf); st && st.dispose(); onDone && setTimeout(onDone, 250); };
+  const m = modal(null, body, { onClose: finish });
   m.box.classList.add('beta-box');
   import('./ui.js').then(({ miniStage }) => {
     if (!alive) return;
     const kinds = ['yellow', 'gray', 'black', 'calico', 'siamese'];
-    st = miniStage(stage, { kind: null, extra: kinds.map((k, i) => ({ kind: k, x: (i - 2) * 1.25, z: i % 2 ? -0.35 : 0.15 })), cam: [0, 1.6, 8.2], look: [0, 0.85, 0], fov: 30, ground: false });
+    st = miniStage(stage, { kind: null, extra: kinds.map((k, i) => ({ kind: k, x: (i - 2) * 1.25, z: i % 2 ? -0.35 : 0.15 })), cam: [0, 2.0, 11.2], look: [0, 1.55, 0], fov: 30, ground: false });
     const dances = ['wiggle', 'neon', 'take_l'];
     st.cats.forEach((c, i) => { const go = () => { if (alive) c.startDance(dances[(i + Math.floor(Math.random() * 3)) % 3], go); }; setTimeout(go, i * 180); });
     const t0 = performance.now();
     const spin = t => { if (!alive) return; raf = requestAnimationFrame(spin); const s = (t - t0) / 1000; st.cats.forEach((c, i) => { c.root.rotation.y = s * 1.6 + i * 1.2; }); };
     raf = requestAnimationFrame(spin);
   });
-  body.append(h('button', { class: 'btn block', onclick: () => m.close() }, '좋아, 시작할게!'));
+  body.append(h('button', { class: 'btn block', onclick: () => { m.close(); finish(); } }, '좋아, 시작할게!'));
+  return m;
+}
+
+// 폰 알림 안내 팝업 (베타 팝업 다음에 따로)
+export function pushModal(api) {
+  const body = h('div', { class: 'list push-pop' },
+    h('div', { class: 'push-pop-bell' }, ic('bell', 54)),
+    h('b', { class: 'beta-title' }, '폰으로도 알림 받을래?'),
+    h('p', { class: 'beta-text' }, h('span', {}, '친구 신청이나 초대, 선물이 오면'), h('br'), h('span', {}, '폰 잠금화면에 바로 알려줄게!')),
+    pushPanel(api));
+  const m = modal(null, body);
+  m.box.classList.add('beta-box');
+  body.append(h('button', { class: 'btn block ghost', onclick: () => m.close() }, '나중에 할게'));
   return m;
 }

@@ -433,6 +433,7 @@ class DemoBackend {
   async gift(uid, { melchi = 0, gold = 0, item = null, note = '' }) {
     const a = this._admin(); const u = this.db.users[uid]; if (!u) return { ok: false, msg: '없는 유저' };
     // 바로 넣지 않고 알림으로 보냄 → 받는 사람이 알림에서 [받기]를 눌러야 들어감
+    if (item && String(item).startsWith('char_')) return { ok: false, msg: '고양이는 선물할 수 없어' };
     this._notify(uid, 'gift', a.id, { melchi: Math.max(0, melchi | 0), gold: Math.max(0, gold | 0), item: item && ALL_ITEMS[item] ? item : null, note: (note || '').slice(0, 40) });
     this.db.giftLogs.push({ from: a.id, to: uid, melchi, gold, item, note, at: now() }); this._commit(); return { ok: true };
   }
@@ -469,9 +470,11 @@ class DemoBackend {
     const u = this._need(); const n = (this.db.notifs || []).find(x => x.id === nid && x.to === u.id && x.kind === 'gift');
     if (!n) return { ok: false, msg: '없는 선물이야' }; if (n.claimed) return { ok: false, msg: '이미 받은 선물이야' };
     const g = n.data; let dupGold = 0; u.melchi += g.melchi | 0; u.gold += g.gold | 0;
-    if (g.item && ALL_ITEMS[g.item]) { if (this._has(g.item, u.id)) { u.gold += 1; dupGold = 1; } else this.db.inventory[u.id].push({ item: g.item, at: now(), gift: true }); }   // 이미 있으면 황금멸치 1
+    if (g.item && ALL_ITEMS[g.item] && !String(g.item).startsWith('char_')) { if (this._has(g.item, u.id)) { u.gold += 1; dupGold = 1; } else this.db.inventory[u.id].push({ item: g.item, at: now(), gift: true }); }   // 이미 있으면 황금멸치 1
     n.claimed = true; n.read = true; this._commit(); return { ok: true, melchi: g.melchi | 0, gold: (g.gold | 0) + dupGold, item: g.item, dup: !!dupGold };
   }
+  async savePush(sub) { const u = this._need(); this.db.pushSubs = (this.db.pushSubs || []).filter(x => x.endpoint !== sub.endpoint); this.db.pushSubs.push({ ...sub, uid: u.id }); this._commit(); return { ok: true }; }   // 체험 모드: 저장만 (실제 발송은 Supabase에서)
+  async deletePush(endpoint) { this.db.pushSubs = (this.db.pushSubs || []).filter(x => x.endpoint !== endpoint); this._commit(); return { ok: true }; }
   async sendFeedback(text) {   // 빨간 우체통: 관리자에게 개선사항·피드백 편지
     const u = this._need(); text = (text || '').trim(); if (text.length < 2) return { ok: false, msg: '두 글자 이상 적어줘' }; if (text.length > 500) return { ok: false, msg: '500자까지 쓸 수 있어' };
     const day = new Date().toDateString(); u.fb = u.fb && u.fb.day === day ? u.fb : { day, n: 0 }; if (u.fb.n >= 10) return { ok: false, msg: '오늘은 편지를 많이 보냈어. 내일 또 보내줘!' }; u.fb.n++;

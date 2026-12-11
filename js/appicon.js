@@ -1,0 +1,35 @@
+// 홈 화면에 추가했을 때 아이콘 = 내가 고른 고양이 (3D 얼굴)
+import { renderPortrait } from './cat3d.js';
+
+let applied = null;
+const BG = { yellow: ['#fff1d2', '#ffd99a'], gray: ['#eef1f6', '#cdd6e4'], black: ['#efe9ff', '#cfc2f2'], calico: ['#fff0e6', '#ffd3b8'], siamese: ['#f3ece4', '#e2d2bf'] };
+
+async function makeIcon(port, kind, size) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d');
+  const [a, b] = BG[kind] || ['#fff4e4', '#ffd9b8'];
+  const g = x.createRadialGradient(size / 2, size * 0.42, size * 0.1, size / 2, size / 2, size * 0.75); g.addColorStop(0, a); g.addColorStop(1, b);
+  x.fillStyle = g; x.fillRect(0, 0, size, size);   // 꽉 찬 배경 (아이폰·안드로이드가 알아서 둥글게 잘라)
+  const img = new Image(); img.src = port; await img.decode();
+  const s = size * 1.3; x.drawImage(img, (size - s) / 2, -size * 0.1, s, s);
+  return c.toDataURL('image/png');
+}
+
+export async function setAppIcon(kind) {
+  if (!kind || applied === kind) return; applied = kind;
+  try {
+    const port = await renderPortrait(kind, [], { headOnly: true, size: 512 });
+    const [i180, i192, i512] = await Promise.all([makeIcon(port, kind, 180), makeIcon(port, kind, 192), makeIcon(port, kind, 512)]);
+    if (applied !== kind) return;
+    // 아이폰: apple-touch-icon
+    let l = document.querySelector('link[rel="apple-touch-icon"]');
+    if (!l) { l = document.createElement('link'); l.rel = 'apple-touch-icon'; document.head.append(l); }
+    l.href = i180;
+    // 안드로이드: 매니페스트를 내 고양이 아이콘으로 새로 만들어 바꿔 끼움
+    const base = new URL('./', location.href).href;
+    const man = { name: '똥꼬양이 공부시키기', short_name: '똥꼬양이', id: base, start_url: base + '#/home', scope: base, display: 'standalone', background_color: '#fff4e4', theme_color: '#fff4e4',
+      icons: [{ src: i192, sizes: '192x192', type: 'image/png' }, { src: i512, sizes: '512x512', type: 'image/png' }, { src: i512, sizes: '512x512', type: 'image/png', purpose: 'maskable' }] };
+    const m = document.querySelector('link[rel="manifest"]');
+    if (m) { const old = m.href; m.href = URL.createObjectURL(new Blob([JSON.stringify(man)], { type: 'application/manifest+json' })); if (old.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(old), 5000); }
+    try { localStorage.setItem('yaong_icon_kind', kind); } catch (e) {}
+  } catch (e) { applied = null; console.warn('app icon', e); }
+}
