@@ -21,7 +21,10 @@ async function makeFav(port, size) {
   const s = size * 1.55; x.drawImage(img, (size - s) / 2, -size * 0.14, s, s);
   return c.toDataURL('image/png');
 }
+// 사파리(맥)는 코드로 바꾼 탭 아이콘을 못 읽고 회색 글자로 바꿔버려서 → 사파리에선 기본 치즈냥이 파일 그대로 둠
+const SAFARI = /Safari/.test(navigator.userAgent) && !/Chrome|Chromium|CriOS|FxiOS|Edg|OPR|Firefox/.test(navigator.userAgent);
 function setFav(url) {
+  if (SAFARI) return;
   document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"]').forEach(l => l.remove());
   const l = document.createElement('link'); l.rel = 'icon'; l.type = 'image/png'; l.href = url; document.head.append(l);
 }
