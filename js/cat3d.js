@@ -517,7 +517,7 @@ export class Cat {
   // 백팩 메기 (공부방에 들어오면 켬)
   setBackpack(on) { this.hasBag = on; this.bag.visible = on; this.straps.visible = on && this.bag.parent === this.inner; this._fitHair && this._fitHair(); }
   bagOnBack() { this.inner.add(this.bag); const B = this.bagBack || { p: [0, 0.6, -0.5], r: [-0.08, 0, 0] }; this.bag.position.set(...B.p); this.bag.rotation.set(...B.r); this.bag.scale.setScalar(1); this.straps.visible = this.hasBag; this._fitHair && this._fitHair(); }
-  bagOnFloor() { this.root.add(this.bag); this.bag.position.set(-0.98, 0.34, 0.22); this.bag.rotation.set(0, 0.6, -0.04); this.bag.scale.setScalar(0.92); this.straps.visible = false; this._fitHair(); }
+  bagOnFloor() { this.root.add(this.bag); this.bag.position.set(-0.98, 0.34 + (this.floorY || 0) / (this.scale || 1), 0.22); this.bag.rotation.set(0, 0.6, -0.04); this.bag.scale.setScalar(0.92); this.straps.visible = false; this._fitHair(); }
   // 스터디카페: 가방에서 아이팟 · 이어폰도 꺼냄
   setGear(on) {
     if (on && !this.ipod) {
@@ -539,7 +539,7 @@ export class Cat {
   setScale(s) { this.scale = s; this.root.scale.setScalar(s); this.speed = 1.6 * s * 2.6; }
   // 앉기: seat {x,z,y(앉는 높이),yaw, desk(책상 윗면 높이, 월드), props(책·필기구 꺼낼지), study}
   sit(seat) {
-    this.target = null; this.seq = null; this.mode = seat.study ? 'study' : 'sit'; this.seatY = seat.y || 0;
+    this.target = null; this.seq = null; this.mode = seat.study ? 'study' : 'sit'; this.seatY = seat.y || 0; this.floorY = seat.groundY || 0;
     this.root.position.set(seat.x, 0, seat.z); this.root.rotation.y = seat.yaw || 0;
     const s = this.scale || 1;
     this.deskLocal = seat.desk != null ? seat.desk / s : null;     // root 기준 책상 높이
@@ -551,10 +551,10 @@ export class Cat {
   }
   // 일어나기: 꺼낸 물건을 가방에 넣고 메기 → cb
   stand(cb) {
-    this.seatY = 0;
+    // 가방 정리가 끝날 때까지는 의자 높이 그대로 (2층에서 1층으로 순간이동하던 버그)
     const bagDown = this.hasBag && this.bag.parent !== this.inner, unpacking = this.act && this.act.name === 'unpack';
-    if (this.propsOut || unpacking || bagDown) { this.mode = 'sit'; this.earOn = false; if (unpacking) this.act = null; return this._packThen(() => { this.mode = 'idle'; cb && cb(); }); }
-    this.mode = 'idle'; cb && cb();
+    if (this.propsOut || unpacking || bagDown) { this.mode = 'sit'; this.earOn = false; if (unpacking) this.act = null; return this._packThen(() => { this.seatY = 0; this.floorY = 0; this.mode = 'idle'; cb && cb(); }); }
+    this.seatY = 0; this.floorY = 0; this.mode = 'idle'; cb && cb();
   }
   _packThen(cb) { if (this.act && this.act.name === 'pack') { this.act.cb = cb; return; } if (this.hasBag) this._run('pack', 1.9, cb); else { this.book.visible = false; this.pencil.visible = false; this.propsOut = false; cb && cb(); } }
   _run(name, dur, cb) { if (this.book && this.book.userData.page) this.book.userData.page.visible = false; if (this.act && this.act.name === 'erase') { this.crumbs.visible = false; this.crumbs.children.forEach(m => { m.position.set(0, 0, 0); m.userData.v.set(0, 0, 0); }); } this.act = { name, t: 0, dur, cb }; }
@@ -692,7 +692,7 @@ export class Cat {
         const cupO = this.cup;
         if (!cupO) this.act = null;
         else {
-          if (!a.rest) { a.rest = cupO.position.clone(); this.inner.updateWorldMatrix(true, false); const l = a.rest.clone(); this.inner.worldToLocal(l); a.restB = l; a.j = l.x > 0 ? 0 : 1; }
+          if (!a.rest) { a.rest = cupO.userData.home ? cupO.userData.home.clone() : cupO.position.clone(); this.inner.updateWorldMatrix(true, false); const l = a.rest.clone(); this.inner.worldToLocal(l); a.restB = l; a.j = l.x > 0 ? 0 : 1; }
           const j = a.j, o = 1 - j, holdB = V3(j ? -0.05 : 0.05, this.cup.userData.straw ? 0.74 : 0.8, 0.74);
           let u = 0, tilt = 0;   // u: 0=책상 위, 1=입 앞
           if (k < 0.7) u = 0;
@@ -751,6 +751,11 @@ export class Cat {
     if (this.pose === 'thanks' && !sitting) { const bow = Math.max(0, Math.sin(t * 2.4)); qa = [this._armTo(0, V3(0.07, 0.98 - bow * 0.05, 0.56)), this._armTo(1, V3(-0.07, 0.98 - bow * 0.05, 0.56))]; leanX = 0.06 + bow * 0.16; }
     if (this.pose === 'shy' && !sitting) { const sc = Math.sin(t * 9) * 0.04; qa[1] = this._armTo(1, V3(-0.42 + sc, 1.62, -0.05)); qa[0] = this._armEuler(0, 0.0, 0.1); leanZ = -0.1 + Math.sin(t * 1.5) * 0.03; leanX = 0.04; }
     if (this.waveT > 0) { this.waveT -= dt; qa[0] = this._armEuler(0, 0.55 + 0.25 * Math.sin(t * 14), 0.85); }
+    // 말리기: fuss = 제자리에서 발 쿵쿵 + 앞발 휘적휘적 + 안절부절 / stomp = 씩씩대며 걷기
+    if (this.pose === 'fuss' && !sitting) { const a1 = Math.sin(t * 11), a2 = Math.sin(t * 11 + 2.2);
+      qa = [this._armEuler(0, 0.35 + 0.35 * Math.abs(a1), 1.0 + 0.45 * a1), this._armEuler(1, 0.35 + 0.35 * Math.abs(a2), 1.0 + 0.45 * a2)];
+      rootY += Math.abs(Math.sin(t * 8.5)) * 0.13; leanZ = Math.sin(t * 5) * 0.1; leanX = 0.08; yaw += Math.sin(t * 3.3) * 0.22; }
+    if (this.pose === 'stomp' && this.mode === 'walk') { rootY += Math.abs(Math.sin(t * 9)) * 0.1; leanX = 0.12; qa = [this._armEuler(0, 0.25, 0.35 + 0.35 * Math.sin(t * 9)), this._armEuler(1, 0.25, 0.35 - 0.35 * Math.sin(t * 9))]; }
     // 점프
     if (this.jumpT >= 0) {
       this.jumpT += dt; const j = this.jumpT / 0.55;
@@ -816,6 +821,8 @@ export class Cat {
     }
     this.eraser.visible = !!eraserPose; if (eraserPose) { this.eraser.position.copy(this.pawTip(1)).add(V3(0, -0.04, 0.06)); this.eraser.scale.setScalar(1.3); this.eraser.rotation.set(0, 0.3, 0); }
     this.leadCase.visible = !!casePose; if (casePose) this.leadCase.position.copy(casePose.pos);
+    // 컵은 마시는 동작 중이 아니면 항상 책상 위 제자리 (동작이 중간에 끊겨도 공중/바닥에 남지 않게)
+    if (this.cup && this.cup.userData.home && !(this.act && this.act.name === 'sip')) { this.cup.position.copy(this.cup.userData.home); this.cup.quaternion.identity(); }
     if (sipState && this.cup && this.act) {
       const { a, tilt } = sipState;
       this.inner.updateWorldMatrix(true, false);

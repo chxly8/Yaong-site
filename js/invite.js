@@ -3,7 +3,7 @@ import { h, toast, modal, avatarImg } from './ui.js';
 import { ic, L } from './icons.js';
 
 // where: { kind: 'street', host, title } | { kind: 'room', roomId, title }
-export async function inviteModal(api, me, where, { max = 8, count = () => 1 } = {}) {
+export async function inviteModal(api, me, where, { max = 8, count = () => 1, here = () => [] } = {}) {
   const [{ friends }, online] = await Promise.all([api.friends(), api.onlineFriends().catch(() => [])]);
   const list = h('div', { class: 'list' });
   const sent = new Set();
@@ -11,9 +11,11 @@ export async function inviteModal(api, me, where, { max = 8, count = () => 1 } =
     list.innerHTML = '';
     list.append(h('p', { class: 'muted', style: { margin: 0 } }, where.kind === 'street' ? `친구를 부르면 같은 상점가를 함께 구경할 수 있어 (최대 ${max}명, 지금 ${count()}명).` : '친구를 부르면 이 공부방에 바로 들어올 수 있어.'));
     if (!friends.length) list.append(h('div', { class: 'card empty' }, '아직 친구가 없어. 친구 화면에서 친구를 추가해봐!'));
-    const sorted = [...friends].sort((a, b) => online.includes(b.id) - online.includes(a.id));
+    const H = new Set(here());   // 이미 같은 맵에 있는 친구
+    const sorted = [...friends].sort((a, b) => (H.has(a.id) - H.has(b.id)) || (online.includes(b.id) - online.includes(a.id)));
     for (const f of sorted) {
-      const on = online.includes(f.id), done = sent.has(f.id);
+      const on = online.includes(f.id), done = sent.has(f.id), with_ = H.has(f.id);
+      if (with_) { list.append(h('div', { class: 'item-row', style: { opacity: .75 } }, h('span', { class: 'av-wrap' }, avatarImg(f), h('i', { class: 'online-dot on' })), h('div', { class: 'grow', style: { textAlign: 'left' } }, h('b', {}, f.nick), h('div', { class: 'muted' }, '지금 여기 같이 있어')), h('button', { class: 'btn small ghost', disabled: true }, '같이 있어'))); continue; }
       list.append(h('div', { class: 'item-row' }, h('span', { class: 'av-wrap' }, avatarImg(f), h('i', { class: 'online-dot' + (on ? ' on' : '') })),
         h('div', { class: 'grow', style: { textAlign: 'left' } }, h('b', {}, f.nick), h('div', { class: 'muted' }, on ? '접속 중 · 바로 알림을 받아' : '지금은 접속 안 함')),
         h('button', { class: 'btn small' + (done ? ' ghost' : ''), disabled: done || (where.kind === 'street' && count() >= max), onclick: async () => {

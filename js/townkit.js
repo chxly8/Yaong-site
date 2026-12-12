@@ -53,7 +53,7 @@ export function flowerBed(x, z, w, d, ry = 0) {
   for (let i = 0; i < n; i++) { const fx = (r() - 0.5) * (w - 0.3), fz = (r() - 0.5) * (d - 0.3); g.add(mk(sph(0.07, 6, 4), LM('#6fbf5a'), [fx, 0.34, fz], [0, 0, 0], [1.4, 0.7, 1.4])); g.add(mk(sph(0.055, 6, 4), LM(cols[i % 5]), [fx, 0.42, fz])); }
   return g;
 }
-export function bench(x, z, ry) { const b = new THREE.Group(); b.position.set(x, 0, z); b.rotation.y = ry; b.userData.obRect = [0.85, 0.32]; for (let i = 0; i < 3; i++) b.add(mk(box(1.6, 0.05, 0.12), LM('#c98b55'), [0, 0.45, -0.16 + i * 0.16])); for (let i = 0; i < 2; i++) b.add(mk(box(1.6, 0.11, 0.04), LM('#c98b55'), [0, 0.66 + i * 0.16, -0.26], [-0.12, 0, 0])); for (const s of [-1, 1]) { b.add(mk(box(0.06, 0.45, 0.46), LM('#3d3a44'), [s * 0.7, 0.22, -0.02])); b.add(mk(box(0.05, 0.42, 0.05), LM('#3d3a44'), [s * 0.7, 0.66, -0.26], [-0.12, 0, 0])); } return b; }
+export function bench(x, z, ry) { const b = new THREE.Group(); b.position.set(x, 0, z); b.rotation.y = ry; b.userData.obRect = [0.85, 0.32]; b.userData.bench = true; for (let i = 0; i < 3; i++) b.add(mk(box(1.6, 0.05, 0.12), LM('#c98b55'), [0, 0.45, -0.16 + i * 0.16])); for (let i = 0; i < 2; i++) b.add(mk(box(1.6, 0.11, 0.04), LM('#c98b55'), [0, 0.66 + i * 0.16, -0.26], [-0.12, 0, 0])); for (const s of [-1, 1]) { b.add(mk(box(0.06, 0.45, 0.46), LM('#3d3a44'), [s * 0.7, 0.22, -0.02])); b.add(mk(box(0.05, 0.42, 0.05), LM('#3d3a44'), [s * 0.7, 0.66, -0.26], [-0.12, 0, 0])); } return b; }
 export function fence(x0, z0, x1, z1, c = '#ffffff') { const g = new THREE.Group(); const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(2, Math.round(L / 0.35)); const ry = Math.atan2(x1 - x0, z1 - z0); for (let i = 0; i <= n; i++) { const t = i / n; g.add(mk(box(0.07, 0.62, 0.05), LM(c), [x0 + (x1 - x0) * t, 0.31, z0 + (z1 - z0) * t], [0, ry, 0])); } for (const y of [0.22, 0.48]) g.add(mk(box(0.04, 0.06, L), LM(c), [(x0 + x1) / 2, y, (z0 + z1) / 2], [0, ry, 0])); return g; }
 function bunting(a, b, cols) { const g = new THREE.Group(); const n = 14; const pts = []; for (let i = 0; i <= n; i++) { const t = i / n; pts.push(new THREE.Vector3(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * 0.45, a[2] + (b[2] - a[2]) * t)); }
   g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, 0.012, 4), LM('#8a7a6a')));
@@ -199,7 +199,7 @@ export function buildFacade(S) {
       const n = Math.round((ww + 0.3) / 0.385); for (let i = 0; i < n; i++) g.add(mk(new THREE.CircleGeometry(0.19, 12, Math.PI, Math.PI), LM(i % 2 ? st.awn[1] : st.awn[0], { side: THREE.DoubleSide }), [x - (ww + 0.3) / 2 + 0.19 + i * 0.385, 2.3, fz + 0.73])); }
     if (at === 'canopy') { g.add(mk(box(ww + 0.4, 0.12, 0.85), LM(st.awn[0]), [x, 2.62, fz + 0.45], [0.18, 0, 0])); g.add(mk(box(ww + 0.4, 0.2, 0.05), LM(st.trim), [x, 2.5, fz + 0.88])); for (const sx of [-1, 1]) g.add(mk(cyl(0.015, 0.015, 0.9, 4), LM('#3d3a44'), [x + sx * (ww / 2), 2.95, fz + 0.45], [-0.85, 0, 0])); }
     if (at === 'round') { const dome = mk(new THREE.CylinderGeometry(0.5, 0.5, ww + 0.3, 20, 1, false, 0, Math.PI), new THREE.MeshLambertMaterial({ map: (() => { const t = stripeTex(st.awn[0], st.awn[1]).clone(); t.needsUpdate = true; t.wrapS = THREE.RepeatWrapping; t.repeat.set(3, 1); return t; })(), side: THREE.DoubleSide }), [x, 2.38, fz + 0.12], [0, 0, Math.PI / 2], [1, 1, 0.9]); g.add(dome); g.add(mk(box(ww + 0.34, 0.06, 0.06), LM(st.trim), [x, 2.38, fz + 0.57])); }
-    if (at === 'none') { for (const sx of [-1, 1]) { const sh2 = mk(box(0.45, 1.7, 0.06), LM(st.awn[0]), [x + sx * (ww / 2 + 0.26), 1.5, fz + 0.05]); g.add(sh2); for (let k = 0; k < 6; k++) g.add(mk(box(0.38, 0.03, 0.02), LM(st.trim), [x + sx * (ww / 2 + 0.26), 0.82 + k * 0.27, fz + 0.09])); }
+    if (at === 'none') { for (const sx of [-1, 1]) { const sh2 = mk(box(0.45, 1.7, 0.06), LM(st.awn[0]), [x + sx * (ww / 2 + 0.26), 1.5, fz + 0.066]); g.add(sh2); for (let k = 0; k < 6; k++) g.add(mk(box(0.38, 0.03, 0.02), LM(st.trim), [x + sx * (ww / 2 + 0.26), 0.82 + k * 0.27, fz + 0.106])); }
       g.add(mk(box(ww, 0.24, 0.3), LM('#c98b55'), [x, 0.45, fz + 0.5])); for (let i = 0; i < Math.round(ww * 4); i++) g.add(mk(sph(0.08, 8, 6), LM(['#ff9eb5', '#ffe066', '#ffffff', '#ff8a6b', '#c9a8ff'][i % 5]), [x - ww / 2 + 0.15 + i * 0.25, 0.62, fz + 0.52])); }
   }
   // 문 옆 화분 · 벽 등
@@ -227,7 +227,7 @@ export function buildFacade(S) {
   if (S.id === 's_school' || S.id === 's_hats' || S.id === 's_pajama') { const r = og(ox, 0.8); for (const sx of [-1, 1]) r.add(mk(cyl(0.025, 0.025, 1.3, 6), LM('#c9ced8'), [sx * 0.5, 0.65, 0])); r.add(mk(cyl(0.02, 0.02, 1.0, 6), LM('#c9ced8'), [0, 1.28, 0], [0, 0, Math.PI / 2])); const cols = S.id === 's_pajama' ? ['#9ad46a', '#ffe066', '#ffb3c6', '#7a9ab8'] : S.id === 's_hats' ? ['#d8404a', '#e8c87a', '#3a6ad8', '#7a5ac8'] : ['#2a3550', '#f6f6f2', '#3a8a5a', '#a8a8b0']; cols.forEach((c, i) => r.add(mk(box(0.18, 0.5, 0.06), TM(c), [-0.33 + i * 0.22, 0.98, 0]))); }
   if (S.id === 's_bags') { const st3 = og(ox, 0.8); st3.add(mk(cyl(0.03, 0.03, 1.1, 6), LM('#8a5a3a'), [0, 0.55, 0])); st3.add(mk(cyl(0.22, 0.24, 0.04, 12), LM('#8a5a3a'), [0, 0.02, 0])); const b = buildBagModel({ b: 'tote', c: '#efe6d2' }); b.scale.setScalar(0.7); b.position.set(0, 0.95, 0.06); st3.add(b); }
   if (S.id === 's_interior') { const so = og(ox, 0.45); so.add(mk(box(1.4, 0.4, 0.4), LM('#c98b55'), [0, 0.2, 0])); for (let i = 0; i < 4; i++) so.add(mk(new THREE.ConeGeometry(0.16, 0.5, 8), LM('#5fae5a'), [-0.5 + i * 0.33, 0.62, 0])); }
-  if (S.id === 's_emoji') { const img = new Image(); const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; img.onload = () => t.needsUpdate = true; img.src = stickerDataUrl('e_thumb', 256); const sd = og(ox, 0.75); sd.add(mk(new THREE.PlaneGeometry(1.0, 1.0), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide }), [0, 0.75, 0])); sd.add(mk(box(0.4, 0.06, 0.25), LM('#ffc23d'), [0, 0.03, 0])); }
+  if (S.id === 's_emoji') { const img = new Image(); const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; img.onload = () => t.needsUpdate = true; img.src = stickerDataUrl('e_thumb', 256); const sd = og(ox, 0.75); sd.add(mk(new THREE.PlaneGeometry(1.0, 1.0), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide }), [0, 0.75, 0])); sd.add(mk(box(0.4, 0.06, 0.25), LM('#ffc23d'), [0, 0.045, 0])); }
   if (S.id === 's_gacha') for (const sx of [-1, 1]) { const m = buildMachine(sx < 0 ? 'g_bean' : 'g_store', 'yellow'); m.scale.setScalar(0.55); m.position.set(sx * 2.55, 0, fz + 0.3); g.add(m); m.traverse(o => { o.userData.machine = undefined; }); }
   // 옆 골목 쪽 홈통 · 에어컨
   g.add(mk(cyl(0.05, 0.05, H, 8), LM('#bcae9a'), [-W / 2 - 0.02, H / 2, D / 2 - 0.08])); g.add(mk(box(0.6, 0.45, 0.35), LM('#e9e9ee'), [W / 2 + 0.2, 1.0, -0.8]));
@@ -262,12 +262,14 @@ export function buildTown(scene) {
   const road = new THREE.MeshLambertMaterial({ map: cobble('#e9d6b6', 1) });
   for (const arm of ['N', 'E', 'W', 'S']) {
     const [ax, az] = ARMV[arm], L = ARM[arm];
-    const rt = road.map.clone(); rt.needsUpdate = true; rt.repeat.set(RW * 2 / 2.2, L / 2.2);
-    const rm = mk(new THREE.PlaneGeometry(RW * 2, L), new THREE.MeshLambertMaterial({ map: rt }), [ax * L / 2, 0.0, az * L / 2], [-Math.PI / 2, 0, ax ? Math.PI / 2 : 0]); rm.userData.floor = true; scene.add(rm);
+    // 길·보도는 광장 가장자리부터 시작 → 네 갈래가 광장 안에서 서로 겹쳐 지지직(z-파이팅)대지 않게
+    const r0 = RW, Lr = L - r0, s0 = Math.sqrt(Math.max(0, PLAZA * PLAZA - (RW + SIDE) * (RW + SIDE))) - 0.05, Ls = L - s0;
+    const rt = road.map.clone(); rt.needsUpdate = true; rt.repeat.set(RW * 2 / 2.2, Lr / 2.2);
+    const rm = mk(new THREE.PlaneGeometry(RW * 2, Lr), new THREE.MeshLambertMaterial({ map: rt }), [ax * (r0 + Lr / 2), 0.0, az * (r0 + Lr / 2)], [-Math.PI / 2, 0, ax ? Math.PI / 2 : 0]); rm.userData.floor = true; scene.add(rm);
     for (const s of [-1, 1]) {
-      const st = tiles('#f6efe4', '#efe4d2', 4, [1, L / 1.6]).clone(); st.needsUpdate = true; st.repeat.set(1, L / 1.6);
-      const sw = mk(new THREE.PlaneGeometry(SIDE, L), new THREE.MeshLambertMaterial({ map: st }), [ax * L / 2 + (ax ? 0 : s * (RW + SIDE / 2)), 0.06, az * L / 2 + (ax ? s * (RW + SIDE / 2) : 0)], [-Math.PI / 2, 0, ax ? Math.PI / 2 : 0]); sw.userData.floor = true; scene.add(sw);
-      scene.add(mk(box(ax ? L : 0.14, 0.12, ax ? 0.14 : L), LM('#d6c7b0'), [ax * L / 2 + (ax ? 0 : s * RW), 0.06, az * L / 2 + (ax ? s * RW : 0)]));
+      const st = tiles('#f6efe4', '#efe4d2', 4, [1, Ls / 1.6]).clone(); st.needsUpdate = true; st.repeat.set(1, Ls / 1.6);
+      const sw = mk(new THREE.PlaneGeometry(SIDE, Ls), new THREE.MeshLambertMaterial({ map: st }), [ax * (s0 + Ls / 2) + (ax ? 0 : s * (RW + SIDE / 2)), 0.06, az * (s0 + Ls / 2) + (ax ? s * (RW + SIDE / 2) : 0)], [-Math.PI / 2, 0, ax ? Math.PI / 2 : 0]); sw.userData.floor = true; scene.add(sw);
+      scene.add(mk(box(ax ? Ls : 0.14, 0.12, ax ? 0.14 : Ls), LM('#d6c7b0'), [ax * (s0 + Ls / 2) + (ax ? 0 : s * RW), 0.06, az * (s0 + Ls / 2) + (ax ? s * RW : 0)]));
     }
   }
   // 광장

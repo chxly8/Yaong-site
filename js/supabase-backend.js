@@ -2,6 +2,7 @@
 // 멸치·황금멸치·뽑기·공부시간은 전부 서버 함수(RPC)로만 바뀜 — supabase/schema.sql 참고
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { LINES } from './data.js';
+import { SupabaseChannel } from './rtchannel.js';
 
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const errMsg = e => (e?.message || String(e)).replace(/^.*?:\s*/, '');
@@ -48,6 +49,8 @@ export class SupabaseBackend {
     return { ok: true, user: await this._map(p), prevSeen: prev ? new Date(prev).getTime() : null };
   }
   async signOut() { await this.sb.auth.signOut(); this.authUid = null; }
+  async deleteAccount() { const r = await this.safe(() => this.rpc('delete_my_account', {})); if (r.ok !== false) { try { await this.sb.auth.signOut(); } catch (e) {} this.authUid = null; } return r; }
+  async adminDeleteUser(login) { return this.safe(() => this.rpc('admin_delete_user', { p_login: login })); }
   async session() { if (!this.authUid) return null; const p = await this._profile('id', this.authUid); return p?.approved ? this._map(p) : null; }
   async me() { const m = await this.session(); if (!m) throw new Error('로그인이 필요해요'); return m; }
   async user(login) { return this._map(await this._profile('login', login)); }
@@ -128,6 +131,9 @@ export class SupabaseBackend {
   async getRoom(id) { return this.rpc('get_room', { p_room: id }).catch(() => null); }
   async joinRoom(id, code) { return this.safe(async () => ({ room: await this.rpc('join_room', { p_room: id, p_code: code ?? null }) })); }
   async updateRoom(id, patch) { return this.safe(async () => ({ room: await this.rpc('update_room', { p_room: id, p_visibility: patch.visibility ?? null, p_max: patch.max ?? null, p_track: patch.track ?? null, set_track: 'track' in patch, p_title: 'title' in patch ? (patch.title || '') : null }) })); }
+  async roomBeat(id) { try { return await this.rpc('room_beat', { p_room: id }); } catch (e) { return null; } }
+  async presence(kind, label) { try { await this.rpc('presence_beat', { p_kind: kind, p_label: label }); } catch (e) {} }
+  async adminPresence(login) { try { return await this.rpc('admin_presence', { p_login: login }); } catch (e) { return null; } }
   async leaveRoom(id, { newHost, note } = {}) { return this.safe(() => this.rpc('leave_room', { p_room: id, new_host_login: newHost ?? null, p_note: note ?? '' })); }
   async mySeat() { return (await this.me()).seat; }
 
@@ -182,29 +188,3 @@ export class SupabaseBackend {
 }
 
 // 같은 방 사람들: Presence(누가 있는지·상태) + Broadcast(이모지·움직임·곡)
-class SupabaseChannel {
-  constructor(be, room) { this.be = be; this.room = room; this.handlers = {}; this.me = null; this.lastMove = 0; }
-  on(ev, fn) { (this.handlers[ev] = this.handlers[ev] || []).push(fn); return this; }
-  emit(ev, d) { (this.handlers[ev] || []).forEach(f => f(d)); }
-  async start() {
-    const me = await this.be.me(); this.me = me;
-    this.state = { uid: me.id, nick: me.nick, kind: me.equip.char || 'yellow', acc: me.equip.acc || [], seat: me.seat, state: 'free', seatId: null, msg: '', map: 'town', x: 0, z: 13 };
-    const ch = this.ch = this.be.sb.channel('room:' + this.room.id, { config: { presence: { key: me.id }, broadcast: { self: false } } });
-    ch.on('presence', { event: 'sync' }, () => {
-      const st = ch.presenceState(); const peers = [];
-      for (const [k, arr] of Object.entries(st)) if (k !== me.id && arr[0]) peers.push({ ...arr[0], state: arr[0].state === 'studying' ? 'study' : arr[0].state });
-      this.emit('peers', peers);
-    });
-    ch.on('presence', { event: 'leave' }, ({ key }) => this.emit('leave', { uid: key }));
-    for (const ev of ['emoji', 'state', 'chat', 'track', 'move', 'sit']) ch.on('broadcast', { event: ev }, ({ payload }) => this.emit(ev, payload));
-    ch.subscribe(async s => { if (s === 'SUBSCRIBED') await ch.track(this.state); });
-  }
-  send(type, data) {
-    if (!this.ch) return;
-    if (type === 'presence') { Object.assign(this.state, data); this.ch.track(this.state); return; }
-    if (type === 'move') { const t = Date.now(); if (t - this.lastMove < 350) return; this.lastMove = t; } // 초당 최대 ~3회 (무료 플랜 실시간 한도 아끼기)
-    if (type === 'chat') { this.state.msg = data.msg; this.ch.track(this.state); }
-    this.ch.send({ type: 'broadcast', event: type, payload: { uid: this.me.id, ...data } });
-  }
-  stop() { if (this.ch) this.be.sb.removeChannel(this.ch); }
-}

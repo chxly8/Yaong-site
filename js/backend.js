@@ -134,6 +134,15 @@ class DemoBackend {
     return { ok: true, user: this._pub(u), prevSeen: prev };
   }
   async signOut() { this.uid = null; sessionStorage.removeItem('yaong_uid'); localStorage.removeItem('yaong_uid_keep'); }
+  _deleteUser(id) {
+    const db = this.db; if (!db.users[id]) return;
+    for (const r of [...db.rooms]) { if (!r.members.includes(id) && r.host !== id) continue; r.members = r.members.filter(m => m !== id); if (!r.members.length) db.rooms = db.rooms.filter(x => x !== r); else if (r.host === id) r.host = r.members[0]; }
+    db.friendships = db.friendships.filter(f => f.from !== id && f.to !== id); delete db.users[id]; delete db.seats[id];
+    for (const k of ['inventory', 'sessions', 'notifs']) if (Array.isArray(db[k])) db[k] = db[k].filter(x => x.uid !== id && x.user !== id);
+    this._commit();
+  }
+  async deleteAccount() { const u = this._need(); this._deleteUser(u.id); await this.signOut(); return { ok: true }; }
+  async adminDeleteUser(id) { this._admin(); const u = this.db.users[id]; if (!u) return { ok: false, msg: '없는 계정이야' }; if (u.role === 'admin') return { ok: false, msg: '관리자 계정은 여기서 지울 수 없어' }; this._deleteUser(id); return { ok: true }; }
   async session() { return this._me() ? this._pub(this._me()) : null; }
   async me() { return this._pub(this._need()); }
   async user(uid) { return this._pub(this.db.users[uid]); }
@@ -279,8 +288,9 @@ class DemoBackend {
     this.db.sessions.push(s); this._commit(); return { ok: true, session: s };
   }
   _credit(u, s, add) {
-    s.sec += add; u.remainder = (u.remainder || 0) + add;
-    let got = 0; while (u.remainder >= MELCHI_PER_SECONDS) { u.remainder -= MELCHI_PER_SECONDS; u.melchi++; got++; }
+    // 멸치는 '이번 공부(세션)'에서 이어서 공부한 시간 기준. 쉬기는 이어지지만, 끝내고 새로 시작하면 처음부터.
+    const prev = s.sec; s.sec += add;
+    const got = Math.floor(s.sec / MELCHI_PER_SECONDS) - Math.floor(prev / MELCHI_PER_SECONDS); u.melchi += got; u.remainder = Math.floor(s.sec % MELCHI_PER_SECONDS);
     // 카페 음료 목표 달성 → 환급
     let refund = null;
     const d = this.db.drinks.find(x => x.session === s.id && !x.refunded);
@@ -403,6 +413,9 @@ class DemoBackend {
     if (patch.visibility === 'code' && !r.code) r.code = String(1000 + Math.floor(Math.random() * 9000));
     this._commit(); return { ok: true, room: r };
   }
+  async roomBeat(id) { const r = this.db.rooms.find(x => x.id === id); if (!r) return { gone: true }; if (!r.members.includes(this.uid)) r.members.push(this.uid); this._commit(); return { ...r, code: undefined, hostNick: this.db.users[r.host]?.nick }; }
+  async presence(kind, label) { const u = this.db.users[this.uid]; if (!u) return; const w = u.where || {}; u.where = { kind, label, since: w.kind === kind && w.label === label && now() - (u.lastSeen || 0) < 120000 ? w.since : now() }; u.lastSeen = now(); this._commit(); }
+  async adminPresence(login) { const u = this.db.users[login]; if (!u) return null; const w = u.where || {}; return { online: now() - (u.lastSeen || 0) < 90000, lastSeen: u.lastSeen ? new Date(u.lastSeen).toISOString() : null, kind: w.kind || '', label: w.label || '', since: w.since ? new Date(w.since).toISOString() : null }; }
   async leaveRoom(id, { newHost, note } = {}) {
     const r = this.db.rooms.find(x => x.id === id); if (!r) return { ok: true };
     r.members = r.members.filter(m => m !== this.uid);
@@ -546,6 +559,21 @@ export async function getApi() {
     const { SupabaseBackend } = await import('./supabase-backend.js');
     _api = new SupabaseBackend(CONFIG);
     await _api.init();
-  } else _api = new DemoBackend();
+  } else {
+    _api = new DemoBackend();
+    // 테스트 전용: ?mp=ws://... 이면 여러 브라우저가 진짜처럼 실시간으로 이어짐 (실제 사이트엔 영향 없음)
+    const mp = new URLSearchParams(location.search).get('mp');
+    if (mp) { _api.mpMode = true; const [{ SupabaseChannel }, { mockSb, roomOp }] = await Promise.all([import('./rtchannel.js'), import('./mprelay.js')]); const sb = mockSb(mp), be = _api; _api.channel = room => new SupabaseChannel({ me: () => be.me(), sb }, room);
+      // 'mp'로 시작하는 공부방은 모든 브라우저가 같은 방 정보를 씀 (실제 서버처럼 방장·인원 공유)
+      const shared = id => String(id || '').startsWith('mp'), view = r => r && { ...r, code: undefined, hostNick: be.db.users[r.host]?.nick || r.host, memberCount: r.members.length };
+      const O = { getRoom: be.getRoom.bind(be), joinRoom: be.joinRoom.bind(be), leaveRoom: be.leaveRoom.bind(be), roomBeat: be.roomBeat.bind(be), listRooms: be.listRooms.bind(be) };
+      be.mpInit = () => roomOp(mp, { rop: 'init', rooms: be.db.rooms.filter(r => shared(r.id)) });
+      be.getRoom = async id => shared(id) ? view((await roomOp(mp, { rop: 'get', room: id })).room) : O.getRoom(id);
+      be.joinRoom = async (id, code) => { if (!shared(id)) return O.joinRoom(id, code); const r = (await roomOp(mp, { rop: 'join', room: id, me: be.uid })).room; return r ? { ok: true, room: view(r) } : { ok: false, msg: '방이 닫혔어' }; };
+      be.leaveRoom = async (id, o = {}) => shared(id) ? roomOp(mp, { rop: 'leave', room: id, me: be.uid, newHost: o.newHost, note: o.note }) : O.leaveRoom(id, o);
+      be.roomBeat = async id => { if (!shared(id)) return O.roomBeat(id); const r = await roomOp(mp, { rop: 'beat', room: id, me: be.uid }); return r.gone ? { gone: true } : view(r.room); };
+      be.listRooms = async q => { const mine = (await O.listRooms(q)).filter(r => !shared(r.id)); const all = (await roomOp(mp, { rop: 'list' })).rooms.map(view); return [...all, ...mine]; };
+    }
+  }
   return _api;
 }

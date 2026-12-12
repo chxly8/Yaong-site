@@ -51,10 +51,31 @@ async function route() {
   }); }
   const fn = routes[name] || homeScreen;
   app.innerHTML = '';
-  try { const c = await fn(arg) || null; if (my !== routeSeq) { try { c && c(); } catch (e) {} return; } cleanup = c; } catch (e) { console.error(e); app.append(h('div', { class: 'screen' }, h('p', {}, '문제가 생겼어 ' + e.message), h('button', { class: 'btn', onclick: () => location.hash = '#/home' }, '홈으로'))); }
+  try { const c = await fn(arg) || null; if (my !== routeSeq) { try { c && c(); } catch (e) {} return; } cleanup = c; sendPresence(); } catch (e) { console.error(e); app.append(h('div', { class: 'screen' }, h('p', {}, '문제가 생겼어 ' + e.message), h('button', { class: 'btn', onclick: () => location.hash = '#/home' }, '홈으로'))); }
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
+// 접속 중 표시: 화면이 바뀔 때 + 45초마다 '지금 어디 있는지' 서버에 알림 (관리자만 위치를 볼 수 있음)
+const SCREEN_NAME = { home: '홈', rooms: '공부방 목록', newroom: '방 만들기', shop: '상점가', storage: '보관함', profile: '내 프로필', friends: '친구', friend: '친구 프로필', stats: '통계', notifs: '알림', admin: '관리자 화면', starter: '고양이 고르기' };
+function sendPresence() {
+  if (!me || !api || !api.presence || document.visibilityState === 'hidden') return;
+  const name = (location.hash.replace(/^#\/?/, '') || 'home').split('/')[0];
+  const w = window.__where || [name === 'room' ? 'room' : name === 'shop' ? 'street' : 'menu', SCREEN_NAME[name] || '사이트'];
+  api.presence(w[0], w[1]);
+}
+setInterval(sendPresence, 45000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sendPresence(); });
+window.__sendPresence = sendPresence;
+export function onlineText(lastSeen) {
+  if (!lastSeen) return { on: false, text: '접속 기록 없음' };
+  const t = typeof lastSeen === 'number' ? lastSeen : new Date(lastSeen).getTime(), d = (Date.now() - t) / 1000;
+  if (d < 90) return { on: true, text: '접속 중' };
+  if (d < 3600) return { on: false, text: `${Math.max(1, Math.floor(d / 60))}분 전 접속` };
+  if (d < 86400) return { on: false, text: `${Math.floor(d / 3600)}시간 전 접속` };
+  return { on: false, text: `${Math.floor(d / 86400)}일 전 접속` };
+}
+function onlineBadge(lastSeen) { const o = onlineText(lastSeen); return h('span', { class: 'online-badge' + (o.on ? ' on' : '') }, h('i'), o.text); }
+function sinceText(iso) { if (!iso) return ''; const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000); return m < 1 ? '방금 들어감' : m < 60 ? `${m}분째` : `${Math.floor(m / 60)}시간 ${m % 60}분째`; }
 
 (async function boot() {
   api = await getApi();
@@ -265,20 +286,35 @@ async function profileView(u, mine) {
   const top = h('div', { class: 'profile-top' }, pfp,
     mine ? h('button', { class: 'edit-dot', 'aria-label': '프로필 사진 바꾸기', onclick: () => pickPhoto(pfp) }, ic('pencil', 22)) : null,
     h('div', { class: 'profile-nick' }, u.nick, mine ? h('button', { class: 'btn ghost small', onclick: editNick }, '이름 바꾸기') : null),
-    h('div', { class: 'muted' }, '@' + u.id + (u.seat ? ` · 스터디카페 ${u.seat}번 자리` : '')));
+    h('div', { class: 'muted' }, '@' + u.id + (u.seat ? ` · 스터디카페 ${u.seat}번 자리` : '')), mine ? null : onlineBadge(u.lastSeen));
   const stage = h('div', { class: 'card profile-stage', style: { padding: 0 } });
   const side = h('div', { class: 'col' });
   s.append(h('div', { class: 'cols' }, h('div', { class: 'col' }, top, stage), side));
   if (!mine) {
+    if (me.role === 'admin' && api.adminPresence) {   // 관리자만: 지금 어느 맵에 얼마나 있었는지
+      const box = h('div', { class: 'card admin-where' }, h('b', {}, '관리자 확인'), h('div', { class: 'muted' }, '불러오는 중…')); side.append(box);
+      api.adminPresence(u.id).then(w => { box.innerHTML = ''; box.append(h('b', { class: 'lbl' }, ic('info', 18), '관리자 확인 · 지금 위치'));
+        if (!w) return box.append(h('div', { class: 'muted' }, '정보를 못 불러왔어'));
+        if (w.online && !w.label) box.append(h('div', { class: 'where-now' }, h('span', { class: 'online-badge on' }, h('i'), '접속 중'), h('span', { class: 'muted' }, '위치 정보는 아직 없어 (예전 버전 화면)')));
+        else if (w.online && w.label) box.append(h('div', { class: 'where-now' }, h('span', { class: 'online-badge on' }, h('i'), '접속 중'), h('b', {}, w.label), h('span', { class: 'muted' }, sinceText(w.since))));
+        else box.append(h('div', { class: 'muted' }, `지금은 접속 안 함 · ${onlineText(w.lastSeen).text}${w.label ? ` (마지막: ${w.label})` : ''}`)); });
+    }
     const stats = await api.friendStats(u.id);
     side.append(stats ? statsBlock(stats, u.nick) : h('div', { class: 'card empty' }, '친구가 되면 공부 통계를 볼 수 있어'));
   } else {
     side.append(statsBlock(await api.stats()), h('div', { class: 'row' }, h('button', { class: 'btn ghost grow', onclick: () => location.hash = '#/storage' }, L('storage', '꾸미기')), h('button', { class: 'btn ghost grow', onclick: () => location.hash = '#/stats' }, L('stats', '내 통계'))),
       h('button', { class: 'btn ghost block', onclick: () => changeCatFlow() }, L('paws', `고양이 바꾸기 (황금멸치 ${CAT_CHANGE_GOLD})`)),
-      h('button', { class: 'btn dark block', onclick: async () => { if (await confirmBox('로그아웃', '정말 나갈 거냥?', '로그아웃')) { await api.signOut(); location.hash = '#/entry'; } } }, '로그아웃'));
+      h('button', { class: 'btn dark block', onclick: async () => { if (await confirmBox('로그아웃', '정말 나갈 거냥?', '로그아웃')) { await api.signOut(); location.hash = '#/entry'; } } }, '로그아웃'),
+      h('button', { class: 'btn ghost block danger-link', onclick: deleteAccountFlow }, '계정 삭제'));
   }
   app.append(s);
   const st = miniStage(stage, { kind: u.equip.char || u.starter || 'yellow', acc: u.equip.acc, cam: [0, 1.2, 7.0], look: [0, 1.05, 0] });
+  // 계정 삭제: 아이디를 똑같이 적어야 지워짐 (되돌릴 수 없음)
+  function deleteAccountFlow() {
+    const i = h('input', { class: 'input', placeholder: me.id, autocapitalize: 'off' });
+    const go = h('button', { class: 'btn block danger', onclick: async () => { if (i.value.trim().toLowerCase() !== me.id) return toast('아이디를 똑같이 적어줘'); go.disabled = true; const r = await api.deleteAccount(); if (r && r.ok === false) { go.disabled = false; return toast(r.msg || '삭제하지 못했어'); } m.close(); toast('계정을 지웠어. 그동안 고마웠다냥…'); location.hash = '#/entry'; } }, '영원히 삭제하기');
+    const m = modal('계정 삭제', h('div', { class: 'list' }, h('p', { style: { margin: 0, lineHeight: 1.55 } }, '고양이, 멸치·황금멸치, 아이템, 공부 기록, 친구가 모두 사라지고 되돌릴 수 없어.'), h('p', { class: 'muted', style: { margin: 0 } }, `정말 지우려면 아이디 ${me.id} 를 적어줘.`), i, go));
+  }
   async function editNick() {
     const i = h('input', { class: 'input', value: me.nick, maxlength: 10 });
     const m = modal('닉네임 바꾸기', h('div', { class: 'list' }, i, h('button', { class: 'btn block', onclick: async () => { const r = await api.updateProfile({ nick: i.value.trim() }); if (!r.ok) return toast(r.msg); m.close(); route(); } }, '저장')));
@@ -382,7 +418,7 @@ async function friendsScreen() {
     const arr = F[tab];
     if (!arr.length) list.append(h('div', { class: 'empty' }, tab === 'friends' ? '아직 친구가 없어. 위에서 찾아봐!' : tab === 'received' ? '받은 친구 신청이 없어' : '보낸 친구 요청이 없어'));
     arr.forEach(u => list.append(h('div', { class: 'item-row' },
-      h('button', { class: 'row grow', style: { textAlign: 'left' }, onclick: () => location.hash = '#/friend/' + u.id }, avatarImg(u), h('div', {}, h('b', {}, u.nick), h('div', { class: 'muted' }, '@' + u.id))),
+      h('button', { class: 'row grow', style: { textAlign: 'left' }, onclick: () => location.hash = '#/friend/' + u.id }, h('span', { class: 'av-wrap' }, avatarImg(u), tab === 'friends' && onlineText(u.lastSeen).on ? h('i', { class: 'av-dot' }) : null), h('div', {}, h('b', {}, u.nick), h('div', { class: 'muted' }, '@' + u.id), tab === 'friends' ? onlineBadge(u.lastSeen) : null)),
       tab === 'received' ? [h('button', { class: 'btn small green', onclick: async () => { await api.respondFriend(u.fid, true); toast(`${wa(u.nick)} 친구가 됐어!`, 'good'); draw(); } }, '수락'), h('button', { class: 'btn small ghost', onclick: async () => { await api.respondFriend(u.fid, false); draw(); } }, '거절')] : null,
       tab === 'sent' ? h('button', { class: 'btn small ghost', onclick: async () => { await api.cancelFriend(u.fid); draw(); } }, '취소') : null,
       tab === 'friends' ? h('span', { class: 'muted' }, '›') : null)));
@@ -662,8 +698,8 @@ async function adminScreen() {
     allUsers = await api.users(); const q = uq.value.trim().toLowerCase();   // 관리자도 지정석이 있어서 목록에 포함
     const users = allUsers.filter(u => !q || u.nick.toLowerCase().includes(q) || u.id.includes(q));
     userBox.innerHTML = ''; if (!users.length) userBox.append(h('div', { class: 'muted' }, '찾는 유저가 없어'));
-    users.forEach(u => userBox.append(h('div', { class: 'item-row' }, avatarImg(u), h('div', { class: 'grow' }, h('b', {}, u.nick + (u.role === 'admin' ? ' (관리자)' : '')), h('div', { class: 'muted lbl' }, `@${u.id} · `, ic('fish', 15), String(u.melchi), ic('goldfish', 15), `${u.gold} · 좌석 ${u.seat || '-'}`)),
-      h('button', { class: 'btn small', onclick: () => giftModal(u) }, '선물'), h('button', { class: 'btn small ghost', onclick: () => seatModal(null, u) }, '자리'), h('button', { class: 'btn small ghost', onclick: () => pwModal(u) }, '비번'))));
+    users.forEach(u => userBox.append(h('div', { class: 'item-row' }, h('button', { class: 'av-wrap', style: { background: 'none', border: 0, padding: 0, cursor: 'pointer' }, title: '프로필·지금 위치 보기', onclick: () => location.hash = '#/friend/' + u.id }, avatarImg(u), onlineText(u.lastSeen).on ? h('i', { class: 'av-dot' }) : null), h('div', { class: 'grow', style: { cursor: 'pointer' }, onclick: e => { if (e.target.closest('button')) return; location.hash = '#/friend/' + u.id; } }, h('b', {}, u.nick + (u.role === 'admin' ? ' (관리자)' : '')), h('div', { class: 'muted lbl' }, `@${u.id} · `, ic('fish', 15), String(u.melchi), ic('goldfish', 15), `${u.gold} · 좌석 ${u.seat || '-'}`)),
+      h('button', { class: 'btn small', onclick: () => giftModal(u) }, '선물'), h('button', { class: 'btn small ghost', onclick: () => seatModal(null, u) }, '자리'), h('button', { class: 'btn small ghost', onclick: () => pwModal(u) }, '비번'), u.role === 'admin' ? null : h('button', { class: 'btn small ghost danger-link', onclick: async () => { if (!(await confirmBox('계정 삭제', `${u.nick}(@${u.id}) 계정을 지울까? 고양이·멸치·아이템·기록·친구가 모두 사라지고 되돌릴 수 없어.`, '삭제'))) return; const r = await api.adminDeleteUser(u.id); if (r && r.ok === false) return toast(r.msg || '삭제하지 못했어'); toast(`${u.nick} 계정을 지웠어`); route(); } }, '삭제'))));
     // 스터디카페 지정석 지도 (번호 + 닉네임) — 누르면 그 자리 주인을 바꿀 수 있음
     const sm = await api.seatMap(); seatBox.innerHTML = '';
     // 실제 스터디카페와 같은 배치: 4줄 × 6자리 + 오른쪽 뒤 포커스존 4자리 (위쪽이 창문, 아래쪽이 입구 쪽)

@@ -52,7 +52,13 @@ export async function enterStreet(app, ctx, hostId) {
       }
       return true;
     };
-    maps.town = { scene, walkable, doors: T.doors, anims: T.anims, shops: T.shops, fadeables: T.fadeables, bounds: TB, cats: new Set(), cell: 0.4, far: [TB[0] + 1.3, TB[1] - 1.3, TB[2] + 1.3, TB[3] - 1.0] };
+    // 벤치: 한 벤치에 두 마리가 나란히 앉을 수 있게 (왼쪽·오른쪽 자리)
+    const benchSeats = []; scene.updateMatrixWorld(true);
+    scene.traverse(b => { if (!b.userData || !b.userData.bench) return; const ry = b.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry);
+      for (const sx of [-0.38, 0.38]) { const x = b.position.x + Math.cos(ry) * sx, z = b.position.z - Math.sin(ry) * sx, i = benchSeats.length;
+        benchSeats.push({ x, z, y: 0.47, yaw: ry, ax: x + fx * 0.75, az: z + fz * 0.75, bench: true, i }); }
+      const i0 = benchSeats.length - 2; b.traverse(o => { if (o.isMesh) o.userData.benchSeat = i0 + 1; }); });
+    maps.town = { scene, walkable, doors: T.doors, benchSeats, anims: T.anims, shops: T.shops, fadeables: T.fadeables, bounds: TB, cats: new Set(), cell: 0.4, far: [TB[0] + 1.3, TB[1] - 1.3, TB[2] + 1.3, TB[3] - 1.0] };
   }
   // 가게 안 (처음 들어갈 때 만듦)
   function interior(sid) {
@@ -126,27 +132,30 @@ export async function enterStreet(app, ctx, hostId) {
     if (!mine && !full && list.length + 1 > STREET_MAX && !peers.size) { full = true; toast(`상점가가 꽉 찼어 (최대 ${STREET_MAX}명). 내 상점가로 갈게`); setTimeout(() => location.hash = '#/shop', 600); return; }
     for (const p of list) {
       let P = peers.get(p.uid);
-      if (!P) { const c = new Cat(p.kind || 'yellow'); c.setScale(CAT_SCALE); c.equip(p.acc || []); c.setBackpack(true); const msgEl = h('div', { class: 'msg', style: { display: 'none' } }); const el = h('div', { class: 'label3d' }, msgEl, h('div', { class: 'nmrow' }, h('div', { class: 'nm' }, p.nick))); labels.append(el); P = { cat: c, nick: p.nick, map: null, el, msgEl }; peers.set(p.uid, P); peerMap(p.uid, p.map || 'town'); c.root.position.set(p.x ?? 0, 0, p.z ?? 12); if (p.msg) say(c.root, p.msg, 2600); drawTitle(); }
+      if (!P) { const c = new Cat(p.kind || 'yellow'); c.isPeer = true; c.setScale(CAT_SCALE); c.equip(p.acc || []); c.setBackpack(true); const msgEl = h('div', { class: 'msg', style: { display: 'none' } }); const el = h('div', { class: 'label3d' }, msgEl, h('div', { class: 'nmrow' }, h('div', { class: 'nm' }, p.nick))); labels.append(el); P = { cat: c, nick: p.nick, map: null, el, msgEl }; peers.set(p.uid, P); peerMap(p.uid, p.map || 'town'); c.root.position.set(p.x ?? 0, 0, p.z ?? 12); if (p.msg) say(c.root, p.msg, 2600); drawTitle(); }
       else if (p.map && p.map !== P.map) peerMap(p.uid, p.map);
     }
   });
   ch.on('move', ({ uid, x, z, map }) => { const P = peers.get(uid); if (!P) return; if (map && map !== P.map) { peerMap(uid, map); if (map === 'town') P.cat.root.position.set(x, 0, z); return; } P.cat.walkTo(x, z); });
   ch.on('emoji', ({ uid, emoji }) => { const P = peers.get(uid); if (P) { const x = h('div', { class: 'emo' }, stickerFor(emoji, 44)); P.el.prepend(x); setTimeout(() => x.remove(), 2200); } });
-  ch.on('state', ({ uid, state, dance }) => { const P = peers.get(uid); if (!P) return; if (state === 'jump') P.cat.jump(); if (state === 'dance' && P.cat.startDance) P.cat.startDance(dance); if (state === 'sit' && P.cat.mode !== 'sit') { const st = M.I && M.I.seats && M.I.seats[dance]; if (st && P.map === cur) P.cat.sit({ ...st, props: false }); } if (state === 'stand' && P.cat.mode === 'sit') P.cat.stand(); });
+  ch.on('state', ({ uid, state, dance, bench, t }) => { const P = peers.get(uid); if (!P) return;
+    // 같은 자리에 거의 동시에 앉으면 먼저 앉은 사람이 차지
+    if (state === 'sit' && mySeat && P.map === cur) { const st2 = bench ? maps.town.benchSeats[dance] : M.I && M.I.seats && M.I.seats[dance]; if (st2 === mySeat) { if ((t || 0) < mySitT || ((t || 0) === mySitT && uid < me.id)) { toast('앗, 친구가 먼저 앉았어!'); standUp(); } else return; } } if (state === 'jump') P.cat.jump(); if (state === 'dance' && P.cat.startDance) P.cat.startDance(dance); if (state === 'sit' && P.cat.mode !== 'sit') { const st = bench ? maps.town.benchSeats[dance] : M.I && M.I.seats && M.I.seats[dance]; if (st && P.map === cur) P.cat.sit({ ...st, props: false }); } if (state === 'stand' && P.cat.mode === 'sit') P.cat.stand(); });
   ch.on('chat', ({ uid, msg }) => { const P = peers.get(uid); if (P && P.msgEl) { P.msgEl.textContent = msg || ''; P.msgEl.style.display = msg ? '' : 'none'; } });
   ch.on('leave', ({ uid }) => { const P = peers.get(uid); if (!P) return; P.cat.root.parent && P.cat.root.parent.remove(P.cat.root); P.el.remove(); peers.delete(uid); drawTitle(); });
   // 체험 친구는 가끔 돌아다님
-  const botTimer = setInterval(() => { if (api.mode !== 'demo') return; for (const [uid, P] of peers) { if (Math.random() < 0.5) continue; const Mp = P.map === 'town' ? maps.town : maps[P.map]; if (!Mp) continue; for (let k = 0; k < 8; k++) { const p = P.cat.root.position, x = p.x + (Math.random() - 0.5) * 6, z = p.z + (Math.random() - 0.5) * 6; if (Mp.walkable(x, z)) { P.cat.followPath(findPath(Mp, [p.x, p.z], [x, z])); break; } } } }, 3500);
+  const botTimer = setInterval(() => { if (api.mode !== 'demo' || api.mpMode) return; for (const [uid, P] of peers) { if (Math.random() < 0.5) continue; const Mp = P.map === 'town' ? maps.town : maps[P.map]; if (!Mp) continue; for (let k = 0; k < 8; k++) { const p = P.cat.root.position, x = p.x + (Math.random() - 0.5) * 6, z = p.z + (Math.random() - 0.5) * 6; if (Mp.walkable(x, z)) { P.cat.followPath(findPath(Mp, [p.x, p.z], [x, z])); break; } } } }, 3500);
 
   /* ----- HUD ----- */
   const title = h('div', { class: 'room-title' });
   const drawTitle = () => { title.innerHTML = ''; title.append(h('b', { class: 'lbl' }, ic('shop', 20), mine ? '똥꼬양이 상점가' : `${hostNick}의 상점가`), h('span', {}, cur === 'town' ? `가게 문으로 들어가 봐 · 함께 ${peers.size + 1}/${STREET_MAX}명` : `${SHOPS.find(s => s.id === cur).name} · 직원 고양이를 눌러봐`)); };
   let hostNick = mine ? me.nick : ((await api.user(host))?.nick || '친구');
-  const inviteBtn = h('button', { class: 'hud-btn invite', 'aria-label': '친구 초대', onclick: () => inviteModal(api, me, { kind: 'street', host, title: `${hostNick}의 상점가` }, { max: STREET_MAX, count: () => peers.size + 1 }) }, ic('invite', 26));
+  const inviteBtn = h('button', { class: 'hud-btn invite', 'aria-label': '친구 초대', onclick: () => inviteModal(api, me, { kind: 'street', host, title: `${hostNick}의 상점가` }, { max: STREET_MAX, count: () => peers.size + 1 , here: () => [...peers.keys()] }) }, ic('invite', 26));
   const topRow = h('div', { class: 'hud-top' }, h('button', { class: 'hud-btn', 'aria-label': '나가기', onclick: () => cur === 'town' ? (location.hash = '#/home') : goMap('town') }, ic('door', 26)), title, inviteBtn,
     h('button', { class: 'hud-btn', 'aria-label': '지도', onclick: () => mapModal() }, ic('map', 26)));
   drawTitle();
   ch.start();   // 제목판(drawTitle)을 만든 뒤에 시작 — 친구 상점가에 들어갈 때 이미 있는 친구 목록이 바로 와도 오류 안 나게
+  Promise.resolve().then(() => setTimeout(() => { const p = myCat.root.position; ch.send('move', { x: p.x, z: p.z, map: cur }); }, 700));   // 처음 위치 알리기
   function popEmoji(A, e) { const x = h('div', { class: 'emo' }, stickerFor(e, 44)); A.el.prepend(x); setTimeout(() => x.remove(), 2200); }
   const joy = h('div', { class: 'joy' }, h('i')); const fade = h('div', { class: 'map-fade' });
   // 공부방과 같은 상호작용: 반응(이모지) · 춤 · 한 줄 메시지 · 점프
@@ -166,7 +175,7 @@ export async function enterStreet(app, ctx, hostId) {
   function catMenu() {
     const box = h('div', { class: 'catmenu' }); const m = modal(null, box); m.box.classList.add('compact'); m.box.parentElement.classList.add('sheet');
     const tab = k => { box.innerHTML = '';
-      box.append(h('div', { class: 'catmenu-tabs' }, ...[['react', '반응', 'react'], ['dance', '춤', 'dance'], ['message', myMsg ? '메시지 지우기' : '메시지', 'message']].map(([kk, l, icn]) => h('button', { class: kk === k ? 'on' : '', onclick: () => kk === 'message' ? (m.close(), msgBtn()) : tab(kk) }, ic(icn, 28), l))));
+      box.append(h('div', { class: 'catmenu-tabs' }, ...[['react', '반응', 'react'], ['dance', '춤', 'dance'], ['message', myMsg ? '메시지 수정' : '메시지', 'message']].map(([kk, l, icn]) => h('button', { class: kk === k ? 'on' : '', onclick: () => kk === 'message' ? (m.close(), msgBtn()) : tab(kk) }, ic(icn, 28), l))));
       if (k === 'react') box.append(h('div', { class: 'emoji-bar wrap' }, ...emojis.map(e => h('button', { onclick: () => { sendEmoji(e.id); m.close(); } }, sticker(e.id, 40)))), h('p', { class: 'muted', style: { margin: 0 } }, '이모지 가챠에서 뽑은 이모지도 여기 나와.'));
       if (k === 'dance') box.append(...DANCES.map(([dk, l, d]) => h('button', { class: 'item-row', style: { textAlign: 'left' }, onclick: () => { doDance(dk, l); m.close(); } }, ic('dance', 30), h('div', { class: 'grow' }, h('b', {}, l), h('div', { class: 'muted' }, d)))));
     };
@@ -190,6 +199,9 @@ export async function enterStreet(app, ctx, hostId) {
 
   /* ----- 맵 이동 (문으로 들어가고 나가기) ----- */
   let busy = false, lastDoor = null, doorLock = false, returning = false;
+  // 관리자용 '지금 위치' (상점가 광장 / 가게 이름)
+  function setWhere() { const nm = cur === 'town' ? '광장' : (SHOPS.find(x => x.id === cur)?.name || '가게'); window.__where = ['street', `상점가 · ${nm}${hostId && hostId !== me.id ? ' (친구 상점가)' : ''}`]; window.__sendPresence && window.__sendPresence(); }
+  setWhere();
   function goMap(target, after) {
     if (mySeat) { mySeat = null; myCat.mode = 'idle'; myCat.seatY = 0; }
     if (busy || target === cur) return; busy = true; doorLock = true; fade.classList.add('on');
@@ -200,7 +212,7 @@ export async function enterStreet(app, ctx, hostId) {
       if (target === 'town') { const D = maps.town.doors.find(d => d.id === from) || maps.town.doors[0]; const ox = Math.sin(D.yaw), oz = Math.cos(D.yaw); myCat.root.position.set(D.x + ox * 1.5, 0, D.z + oz * 1.5); myCat.root.rotation.y = D.yaw; camera.position.set(D.x + ox * 5.2 + oz * 1.2, 3.6, D.z + oz * 5.2 - ox * 1.2); controls.target.set(D.x + ox * 1.5, 0.6, D.z + oz * 1.5); lastDoor = from; }
       else { const I = M.I; let sx = I.exit[0] - 1.6, sz = I.exit[1]; for (const [ax, az] of [[-1.6, 0], [-1.6, -0.6], [-1.2, -1.0], [-2.2, 0], [-1.0, 0]]) if (M.walkable(I.exit[0] + ax, I.exit[1] + az)) { sx = I.exit[0] + ax; sz = I.exit[1] + az; break; } myCat.root.position.set(sx, 0, sz); myCat.root.rotation.y = -Math.PI / 2; camera.position.set(0.6, 4.0, ID / 2 + 4.4); controls.target.set(1.2, 0.9, -0.1); }
       controls.update(); ch.send('move', { x: myCat.root.position.x, z: myCat.root.position.z, map: cur }); ch.send('presence', { map: cur, x: myCat.root.position.x, z: myCat.root.position.z });
-      drawTitle(); setTimeout(() => { fade.classList.remove('on'); busy = false; after && after(); }, 120);
+      drawTitle(); setWhere(); setTimeout(() => { fade.classList.remove('on'); busy = false; after && after(); }, 120);
       if (target !== 'town' && !after) setTimeout(() => { const n = M.npc; n.wave(1.2); say(n.root, M.S.id === 's_gacha' ? '어서오라냥! 손잡이를 돌려봐냥' : '어서오라냥! 날 누르면 도와줄게냥', 2600, true); }, 500);
     }, 260);
   }
@@ -209,9 +221,12 @@ export async function enterStreet(app, ctx, hostId) {
   function talk() { const n = M.npc; n.wave(1.2);
     if (M.S.id === 's_gacha') { say(n.root, '마음에 드는 기계의 손잡이를 돌려봐냥!', 2600, true); setTimeout(() => catalogModal(GACHA_MACHINES.filter(m => m.where === 'gacha').map(m => m.id), ctx2, '뽑기방 카탈로그 (확정 구매)'), 900); return; }
     shopMenu(M.S, ctx2, { say: t => say(myCat.root, t, 2000), staffSay: t => { n.wave(1.0); say(n.root, t, 2200, true); } }); }
+  // 누가 앉아 있는 자리 (친구 위치로 판단)
+  let mySitT = 0;
+  function seatBusy(st) { for (const P of peers.values()) { if (P.map !== cur || P.cat.mode !== 'sit') continue; const q = P.cat.root.position; if (Math.hypot(q.x - st.x, q.z - st.z) < 0.25) return true; } return false; }
   function sitAt(st, idx) {   // 미용실 의자: 앞까지 걸어가서 앉기 → 바로 머리 메뉴
     if (!st) return; if (mySeat === st) return; standUp();
-    walkTo(st.ax, st.az, () => { if (cur === 'town') return; mySeat = st; myCat.sit({ ...st, props: false }); ch.send('state', { state: 'sit', dance: idx }); if (st.salon) setTimeout(() => { if (mySeat === st) { toast('의자에 앉았어! 마음에 드는 머리를 골라봐'); talk(); } }, 700); });
+    walkTo(st.ax, st.az, () => { if (cur === 'town' && !st.bench) return; if (seatBusy(st)) return toast('앗, 친구가 먼저 앉았어!'); mySeat = st; mySitT = Date.now(); myCat.sit({ ...st, props: false }); ch.send('state', { state: 'sit', dance: idx, bench: !!st.bench, t: mySitT }); if (st.salon) setTimeout(() => { if (mySeat === st) { toast('의자에 앉았어! 마음에 드는 머리를 골라봐'); talk(); } }, 700); });
   }
   function letterModal() {   // 빨간 우체통: 관리자에게 개선사항·피드백 편지
     const ta = h('textarea', { class: 'input letter-ta', maxlength: 500, rows: 6, placeholder: '불편했던 점, 있었으면 하는 기능, 재밌었던 점… 뭐든 좋아!' });
@@ -250,6 +265,10 @@ export async function enterStreet(app, ctx, hostId) {
       if (u.display) return api.inventory().then(list => itemDetail(u.display, ctx2, { owned: list.some(x => x.item === u.display) }));
       if (u.mailbox && cur === 'town') { let o = hit.object; while (o && !(o.userData.mailbox && o.userData.obR)) o = o.parent; const mp = o ? o.position : hit.point, ry = o ? o.rotation.y : 0; const tx = mp.x + Math.sin(ry) * 0.95, tz = mp.z + Math.cos(ry) * 0.95; return walkTo(tx, tz, () => { myCat.root.rotation.y = ry + Math.PI; letterModal(); }); }
       if (u.seat && M.I && M.I.seats) return sitAt(M.I.seats[u.seat - 1], u.seat - 1);
+      if (u.benchSeat && cur === 'town') { const S2 = maps.town.benchSeats, a0 = S2[u.benchSeat - 1], a1 = S2[u.benchSeat]; const p = hit.point;
+        // 누른 쪽 자리, 그 자리에 누가 있으면 옆자리
+        let pick = Math.hypot(p.x - a0.x, p.z - a0.z) < Math.hypot(p.x - a1.x, p.z - a1.z) ? a0 : a1; if (seatBusy(pick)) pick = pick === a0 ? a1 : a0;
+        if (seatBusy(pick)) return toast('벤치가 꽉 찼어'); return sitAt(pick, pick.i); }
       { let q = hit.object; while (q && !(q.userData && q.userData.cat)) q = q.parent; if (q && q.userData.cat === myCat) return catMenu(); if (q && q.userData.cat) continue; }
       if (u.floor) { const p = hit.point; if (M.walkable(p.x, p.z)) walkTo(p.x, p.z); return; }
     }
@@ -294,7 +313,9 @@ export async function enterStreet(app, ctx, hostId) {
         for (let k = 0; k < 14; k++) { const gq = goals[Math.floor(Math.random() * goals.length)]; const x = gq ? gq[0] : (Math.random() - 0.5) * (IW - 1.4), z = gq ? gq[1] : (Math.random() - 0.5) * (ID - 1.4);
           if (M.walkable(x, z) && Math.hypot(x - I.exit[0], z - I.exit[1]) > 1.8 && Math.hypot(x - p.x, z - p.z) > 0.9 && Math.hypot(x - np.x, z - np.z) > 1.2) { n.speed = 0.75; n.followPath(findPath(M, [np.x, np.z], [x, z])); break; } } } }
     // 고양이들 (보이는 맵만, 가까운 것만 움직임)
-    for (const c of M.cats) { const d = c.root.parent === M.scene ? c.root.position.distanceTo(p) : 0; if (c === myCat || d < 16) c.update(dt); }
+    for (const c of M.cats) { const d = c.root.parent === M.scene ? c.root.position.distanceTo(p) : 0; if (c === myCat || c.isPeer || d < 16) c.update(dt); }
+    // 다른 맵(가게 안 등)에 있는 친구도 걸음은 계속 진행 → 돌아왔을 때 위치가 맞게
+    for (const P of peers.values()) if (P.map !== cur) P.cat.update(dt);
     M.scene.traverse(o => { if (o.userData.spin && o.userData.display) o.userData.spin.rotation.y += dt * 0.8; });
     if (cur === 'town') for (const a of M.anims) { a.userData.tick && a.userData.tick(T); if (a.userData.anim) a.userData.anim.userData.spin.rotation.y += dt * 2; if (a.userData.anim2) a.userData.anim2.rotation.y += dt * 0.8; }
     if (play) play.tick(dt);
@@ -323,6 +344,6 @@ export async function enterStreet(app, ctx, hostId) {
   };
   raf = requestAnimationFrame(loop);
   toast(mine ? '상점가에 왔어! 가게 문으로 걸어 들어가 봐' : `${hostNick}의 상점가에 놀러 왔어!`);
-  window.__street = { maps, goMap, interior, walkToDoor, talk, goTalk, useMachine, sitAt, letterModal, myCat, camera, controls, peers, get cur() { return cur; }, get M() { return M; }, get play() { return play; } };
-  return () => { alive = false; cancelAnimationFrame(raf); clearInterval(botTimer); ch.stop(); window.removeEventListener('resize', resize); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); renderer.dispose(); };
+  window.__street = { doDance: (k, l) => doDance(k, l), standUp: () => standUp(), maps, goMap, interior, walkToDoor, talk, goTalk, useMachine, sitAt, letterModal, myCat, camera, controls, peers, get cur() { return cur; }, get M() { return M; }, get play() { return play; } };
+  return () => { window.__where = null; alive = false; cancelAnimationFrame(raf); clearInterval(botTimer); ch.stop(); window.removeEventListener('resize', resize); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); renderer.dispose(); };
 }

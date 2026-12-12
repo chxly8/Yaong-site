@@ -58,7 +58,7 @@ export function buildMachine(mid, kind = 'yellow') {
   const body = T(M.color), dark = T('#5b4636'), white = T('#fffaf2');
   g.add(mk(rbox(0.86, 0.92, 0.72, 0.1), body, [0, 0.46, 0]));                      // 몸통
   g.add(mk(rbox(0.9, 0.08, 0.76, 0.04), white, [0, 0.95, 0]));                      // 위 테두리
-  const poster = mk(new THREE.PlaneGeometry(0.62, 0.4), new THREE.MeshBasicMaterial({ color: '#ffffff' }), [0, 0.68, 0.392]); g.add(poster);   // 안에 든 것 그림
+  const poster = mk(new THREE.PlaneGeometry(0.62, 0.4), new THREE.MeshBasicMaterial({ color: '#ffffff' }), [0, 0.68, 0.40]); g.add(poster);   // 안에 든 것 그림
   posterTex(M, kind).then(t => { poster.material.map = t; poster.material.needsUpdate = true; });
   g.add(mk(new THREE.BoxGeometry(0.66, 0.44, 0.03), white, [0, 0.68, 0.37]));
   // 손잡이 (돌림판)

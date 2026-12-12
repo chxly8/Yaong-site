@@ -206,14 +206,19 @@ const lockerTex = (rx, ry) => TM('locker', 256, 256, (x, w, h) => {
 
 /* ================= 모양 모으기 (같은 재질은 한 덩어리로) ================= */
 function kit(scene) {
-  const buckets = new Map(), tmp = new THREE.Object3D();
+  const buckets = new Map(), tmp = new THREE.Object3D(); let nBox = 0;
   const push = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, s = null) => {
     tmp.position.set(x, y, z); tmp.rotation.set(rx, ry, rz); tmp.scale.set(1, 1, 1); if (s) tmp.scale.set(...s); tmp.updateMatrix();
     const g = geo.clone(); g.applyMatrix4(tmp.matrix);
+    if (window.__kitLog && (geo.type === 'BoxGeometry' || geo.type === 'PlaneGeometry')) { g.computeBoundingBox(); window.__kitLog.push({ t: geo.type, bb: g.boundingBox.clone(), rot: [rx, ry, rz], col: mat.color ? mat.color.getHexString() : '?', tex: !!mat.map, tr: !!mat.transparent }); }   // 테스트용 기록 (평소엔 꺼져 있음)
     const k = mat.uuid; if (!buckets.has(k)) buckets.set(k, { mat, list: [] }); buckets.get(k).list.push(g);
+    // 올라설 수 있는 윗면 목록 (점프해서 탁자·책 위로 올라가기용)
+    if ((geo.type === 'BoxGeometry' || geo.type === 'CylinderGeometry') && !mat.transparent) { g.computeBoundingBox(); const bb = g.boundingBox; const sh = geo.type === 'CylinderGeometry' ? 0.15 : 0; const ix = (bb.max.x - bb.min.x) * sh, iz = (bb.max.z - bb.min.z) * sh;   // 원기둥(원형 탁자)은 안쪽 사각형만
+      (scene.userData.surfaces || (scene.userData.surfaces = [])).push({ x0: bb.min.x + ix, x1: bb.max.x - ix, z0: bb.min.z + iz, z1: bb.max.z - iz, y0: bb.min.y, y1: bb.max.y }); }
   };
   const K = {
-    box: (w, h, d, c, x, y, z, ry = 0, rx = 0, rz = 0) => push(new THREE.BoxGeometry(w, h, d), typeof c === 'string' ? M(c) : c, x, y, z, rx, ry, rz),
+    // 상자마다 0~4.5mm씩 크기를 살짝 다르게 → 맞닿은 가구 면이 같은 평면에서 지지직(z-파이팅)대지 않게
+    box: (w, h, d, c, x, y, z, ry = 0, rx = 0, rz = 0) => { const e = 0.0015 * (nBox++ % 4); return push(new THREE.BoxGeometry(w + e, h + e, d + e), typeof c === 'string' ? M(c) : c, x, y, z, rx, ry, rz); },
     cyl: (rt, rb, h, c, x, y, z, seg = 16, rx = 0, rz = 0) => push(new THREE.CylinderGeometry(rt, rb, h, seg), typeof c === 'string' ? M(c) : c, x, y, z, rx, 0, rz),
     sph: (r, c, x, y, z, sx = 1, sy = 1, sz = 1) => push(new THREE.SphereGeometry(r, 14, 10), typeof c === 'string' ? M(c) : c, x, y, z, 0, 0, 0, [sx, sy, sz]),
     geo: (g, c, x, y, z, rx = 0, ry = 0, rz = 0) => push(g, typeof c === 'string' ? M(c) : c, x, y, z, rx, ry, rz),

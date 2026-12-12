@@ -38,7 +38,7 @@ export async function enterRoom(app, id, { api, me, refreshMe }) {
 }
 
 /* ---------- 공부 시간 관리 (모든 방 공통) ---------- */
-function makeStudy({ api, room, onChange }) {
+function makeStudy({ api, room, onChange, onGoal }) {
   const S = { sid: null, state: 'free', sec: 0, lastTick: 0, drink: null, pomo: null, beatTimer: null };
   const kind = room.type;
   S.studying = () => S.state === 'studying';
@@ -57,7 +57,7 @@ function makeStudy({ api, room, onChange }) {
   const handleGain = r => {
     updateWallet(r.melchi, r.gold);
     if (r.got) toast(`공부 10분 달성! 멸치 +${r.got}`, 'good');
-    if (r.refund) { toast(`${DRINKS.find(d => d.size === r.refund.drink.size).name} 목표 달성! 멸치 ${r.refund.back}마리 돌려받았어`, 'gold'); if (S.drink) S.drink.done = true; }
+    if (r.refund) { toast(`${DRINKS.find(d => d.size === r.refund.drink.size).name} 목표 달성! 멸치 ${r.refund.back}마리 돌려받았어`, 'gold'); if (S.drink) S.drink.done = true; onGoal && onGoal(); }
   };
   S.pause = async p => { if (!S.sid) return; await api.pauseStudy(S.sid, p); S.state = p ? 'paused' : 'studying'; S.lastTick = performance.now(); onChange(); };
   S.end = async () => {
@@ -70,6 +70,8 @@ function makeStudy({ api, room, onChange }) {
   S.tick = () => {
     const t = performance.now(), dt = (t - S.lastTick) / 1000; S.lastTick = t;
     if (S.studying()) S.sec += dt;
+    // 음료 목표 시간을 채우면 1분 기다리지 않고 바로 서버에 확인 → 자동으로 공부 마침
+    if (S.drink && !S.drink.done && !S.goalAsked && S.studying() && S.sec >= DRINKS.find(d => d.size === S.drink.size).minutes * 60 + 2) { S.goalAsked = true; S.beat(); setTimeout(() => { S.goalAsked = false; }, 20000); }
     if (S.pomo && (S.state === 'studying' || S.state === 'break')) {
       S.pomo.left -= dt;
       if (S.pomo.left <= 0) {
@@ -103,13 +105,17 @@ function timerCard(S) {
   return el;
 }
 export function messageModal(current, onSave) {
-  if (current) {
-    const m = modal('내 한 줄 메시지', h('div', { class: 'list' }, h('div', { class: 'card' }, current), h('p', { class: 'muted', style: { margin: 0 } }, '새로 쓰려면 먼저 지워야 해.'),
-      h('button', { class: 'btn pink block', onclick: () => { onSave(''); m.close(); } }, '메시지 지우기'))); return;
-  }
-  const i = h('input', { class: 'input', maxlength: 30, placeholder: '예) 수학 30문제 끝낼 때까지 집중!' });
-  const m = modal('한 줄 메시지 쓰기', h('div', { class: 'list' }, i, h('p', { class: 'muted', style: { margin: 0 } }, '내 자리 위에 떠. 30자까지.'), h('button', { class: 'btn block', onclick: () => { if (i.value.trim()) { onSave(i.value.trim()); m.close(); } } }, '올리기')));
-  setTimeout(() => i.focus(), 50);
+  // 메시지가 있으면: 바로 고쳐서 [수정하기] 또는 [지우기] / 없으면: 새로 쓰기
+  const i = h('input', { class: 'input', maxlength: 30, value: current || '', placeholder: '예) 수학 30문제 끝낼 때까지 집중!' });
+  const save = () => { const v = i.value.trim(); if (!v) return toast('메시지를 써줘'); onSave(v); m.close(); };
+  i.addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+  const m = modal(current ? '내 한 줄 메시지' : '한 줄 메시지 쓰기', h('div', { class: 'list' }, i,
+    h('p', { class: 'muted', style: { margin: 0 } }, '내 자리 위에 떠. 30자까지.'),
+    current ? h('div', { class: 'row', style: { gap: '8px' } },
+      h('button', { class: 'btn pink grow', onclick: () => { onSave(''); m.close(); } }, '지우기'),
+      h('button', { class: 'btn grow', onclick: save }, '수정하기'))
+      : h('button', { class: 'btn block', onclick: save }, '올리기')));
+  setTimeout(() => { i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 50);
 }
 export async function emojiChoices(api) { const inv = await api.inventory(); return inv.map(x => ALL_ITEMS[x.item]).filter(i => i && i.type === 'emoji'); }
 function trackModal(title, current, canChange, onPick, note) {
@@ -136,10 +142,26 @@ function settingsModal(api, room, me, onUpdate) {
   };
   draw(); const m = modal('방 설정', body);
 }
+// 방에 있다는 신호(20초마다) · 방장 바뀜 알림 · 화면을 떠나면 자동으로 나가기
+function roomLife(api, room, me, { onHost, onGone } = {}) {
+  if (room.id === 'studycafe' || !api.roomBeat) return { markLeft() {}, stop() {} };
+  let alive = true, left = false;
+  const beat = async () => {
+    if (!alive || document.visibilityState === 'hidden') return;
+    const r = await api.roomBeat(room.id).catch(() => null); if (!alive || !r) return;
+    if (r.gone) { alive = false; left = true; onGone && onGone(); return; }
+    const prev = room.host; Object.assign(room, { host: r.host, hostNick: r.hostNick, title: r.title || room.title, members: r.members || room.members, note: r.note });
+    if (r.host && r.host !== prev) onHost && onHost(prev, r);
+  };
+  beat(); const t = setInterval(beat, 20000);
+  const onVis = () => { if (document.visibilityState === 'visible') beat(); }; document.addEventListener('visibilitychange', onVis);
+  return { beatNow: beat, markLeft() { left = true; }, stop() { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', onVis); if (!left) { left = true; api.leaveRoom(room.id, {}).catch(() => {}); } } };
+}
 async function leaveFlow(api, room, me, peers) {
   // 방장이 나갈 때: 남은 사람 중 새 방장을 고르고 한마디
   if (room.id !== 'studycafe' && room.host === me.id) {
-    const others = room.members.filter(m => m !== me.id);
+    // 지금 방에 '진짜 있는' 사람 중에서만 고르기 (이미 나간 사람에게 넘어가지 않게)
+    const others = [...new Set(peers.map(p => p.uid))].filter(u => u && u !== me.id && !String(u).startsWith('bot'));
     if (others.length) {
       return new Promise(res => {
         let pick = others[0];
@@ -216,6 +238,20 @@ async function room3D(app, room, { api, me, refreshMe }) {
   // 카메라는 방 안에서만
   const clampCam = () => { const b = W.box, p = camera.position; p.x = Math.max(b.x0, Math.min(b.x1, p.x)); p.y = Math.max(b.y0, Math.min(b.y1, p.y)); p.z = Math.max(b.z0, Math.min(b.z1, p.z)); };
   const heightAt = W.heightAt || (() => 0);
+  // ---- 점프해서 탁자·의자·책 위로 올라가기 ----
+  // 따로 만든 소품(기계·화분·LP 등)도 올라설 수 있게 윗면 추가
+  { scene.updateMatrixWorld(true); const bx = new THREE.Box3(); const extra = scene.userData.surfaces || (scene.userData.surfaces = []);
+    scene.traverse(o => { if (!o.isMesh || !o.geometry || o.matrixAutoUpdate === false || o.userData.floor || o.userData.staffPart) return; let q = o; while (q) { if (q.userData && (q.userData.staff || q.userData.cat)) return; q = q.parent; }
+      const m = o.material; if (!m || Array.isArray(m) || m.transparent) return; const gt = o.geometry.type; if (gt === 'PlaneGeometry' || gt === 'CircleGeometry') return;
+      bx.setFromObject(o); const w = bx.max.x - bx.min.x, d = bx.max.z - bx.min.z; if (w > 4 || d > 4 || bx.max.y - bx.min.y > 3) return;
+      extra.push({ x0: bx.min.x + w * 0.1, x1: bx.max.x - w * 0.1, z0: bx.min.z + d * 0.1, z1: bx.max.z - d * 0.1, y0: bx.min.y, y1: bx.max.y }); }); }
+  const SURF = (scene.userData.surfaces || []).filter(b => b.y1 - b.y0 < 3 && (b.x1 - b.x0) > 0.04 && (b.z1 - b.z0) > 0.04 && b.y1 < 2.4 + (W.stairs ? 2.8 : 0));
+  const sgrid = new Map(); for (const b of SURF) for (let gx = Math.floor(b.x0); gx <= Math.floor(b.x1); gx++) for (let gz = Math.floor(b.z0); gz <= Math.floor(b.z1); gz++) { const k = gx + ',' + gz; if (!sgrid.has(k)) sgrid.set(k, []); sgrid.get(k).push(b); }
+  const boxesAt = (x, z) => (sgrid.get(Math.floor(x) + ',' + Math.floor(z)) || []).filter(b => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1);
+  const supportAt = (x, z, y) => { let sp = heightAt(x, z); for (const b of boxesAt(x, z)) if (b.y1 <= y + 0.03 && b.y1 > sp) sp = b.y1; return sp; };   // 발밑에서 가장 높은 윗면
+  const blockedAt = (x, z, y) => boxesAt(x, z).some(b => b.y1 > y + 0.22 && b.y0 < y + 0.5);   // 몸높이에 걸리는 물건
+  const PH = { y: null, vy: 0, air: false };
+  for (const st of W.seats || []) st.groundY = heightAt(st.x, st.z);   // 의자가 있는 층의 바닥 높이 (2층 가방 위치용)
 
   // 나
   const myCat = new Cat(me.equip.char || 'yellow'); myCat.setScale(CAT_SCALE); myCat.equip((me.equip.acc || []).map(a => ALL_ITEMS[a]?.key || a)); myCat.setBackpack(true); myCat.root.position.set(W.spawn[0], 0, W.spawn[1]); myCat.root.rotation.y = Math.PI; scene.add(myCat.root);
@@ -248,6 +284,114 @@ async function room3D(app, room, { api, me, refreshMe }) {
     cat.walkTo(x, z, cb);
   }
   // 빈 자리 근처의 서 있을 곳 (다른 고양이와 겹치지 않게)
+  /* ----- 탁자 위에 올라가면 직원(카페)·사서(도서관)가 달려와서 말림 → 내려오면 제자리로 -----
+     · 한 번 올라가면, 바닥을 밟을 때까지 '올라가 있음' (탁자 위에서 점프해도 내려간 걸로 안 침)
+     · 여러 명이 올라가 있으면 가장 먼저 올라간 사람부터 말림 */
+  const ST = { phase: 'home', home: null, who: null, lineT: 0, retarget: 0, puffT: 0 };
+  const isLib = W.staffKind === 'librarian';
+  const climb = new Map();   // uid → 올라간 시각
+  let meUp = false;
+  // 머리 위 진짜 화난 표시(💢 모양) · 눈물 방울
+  function angerMark(cat) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128; const x = cv.getContext('2d');
+    x.strokeStyle = '#ff2d2d'; x.lineWidth = 15; x.lineCap = 'round';
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { x.beginPath(); x.moveTo(64 + sx * 14, 64 + sy * 52); x.quadraticCurveTo(64 + sx * 14, 64 + sy * 14, 64 + sx * 52, 64 + sy * 14); x.stroke(); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false })); sp.scale.setScalar(0.62); sp.position.set(0.42, 2.05, 0.15); sp.renderOrder = 9; sp.visible = false; cat.inner.add(sp); return sp;
+  }
+  function tears(cat) {
+    const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: '#6cc6ff', transparent: true, opacity: 0.9 });
+    const drops = []; for (let i = 0; i < 6; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), mat); d.scale.set(0.8, 1.25, 0.8); d.userData = { side: i % 2 ? 1 : -1, t: i * 0.17 }; g.add(d); drops.push(d); }
+    // 눈 아래로 흘러내리는 눈물 줄기
+    for (const sd of [-1, 1]) { const st = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.14, 3, 6), mat); st.position.set(sd < 0 ? -0.245 : 0.225, 1.17, 0.625); g.add(st); }
+    g.visible = false; cat.inner.add(g);
+    g.userData.tick = dt => { for (const d of drops) { d.userData.t = (d.userData.t + dt) % 1.0; const k = d.userData.t; d.position.set((d.userData.side < 0 ? -0.26 : 0.24) + d.userData.side * k * 0.16, 1.12 - k * 0.32 - k * k * 0.12, 0.64 + k * 0.08); d.material.opacity = 0.9 * (1 - k); } };
+    return g;
+  }
+  // 길찾기: 바닥(1층)은 가구를 피하는 격자, 도서관 2층은 계단으로 올라가서 2층 격자
+  function gridPath(from, to, free, b) {
+    const C = 0.3, nx = Math.ceil((b[1] - b[0]) / C) + 1, nz = Math.ceil((b[3] - b[2]) / C) + 1;
+    const toC = (x, z) => [Math.max(0, Math.min(nx - 1, Math.round((x - b[0]) / C))), Math.max(0, Math.min(nz - 1, Math.round((z - b[2]) / C)))];
+    const ok = (i, j) => i >= 0 && j >= 0 && i < nx && j < nz && free(b[0] + i * C, b[2] + j * C);
+    const near = ([i, j]) => { if (ok(i, j)) return [i, j]; for (let r = 1; r < 8; r++) for (let di = -r; di <= r; di++) for (const dj of [-r, r]) { if (ok(i + di, j + dj)) return [i + di, j + dj]; if (ok(i + dj, j + di)) return [i + dj, j + di]; } return [i, j]; };
+    const s0 = near(toC(...from)), g0 = near(toC(...to)), K = (i, j) => i + j * nx;
+    const open = [[s0[0], s0[1], 0, 0]], came = new Map(), cost = new Map([[K(...s0), 0]]); let found = false, it = 0;
+    while (open.length && it++ < 12000) { let bi = 0; for (let k = 1; k < open.length; k++) if (open[k][3] < open[bi][3]) bi = k; const [i, j, c] = open.splice(bi, 1)[0];
+      if (i === g0[0] && j === g0[1]) { found = true; break; }
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const a = i + di, bb = j + dj; if (!ok(a, bb) || (di && dj && (!ok(i + di, j) || !ok(i, j + dj)))) continue; const nc = c + (di && dj ? 1.414 : 1), k = K(a, bb); if (nc < (cost.get(k) ?? 1e9)) { cost.set(k, nc); came.set(k, [i, j]); open.push([a, bb, nc, nc + Math.hypot(g0[0] - a, g0[1] - bb)]); } } }
+    if (!found) return [to];
+    const pts = []; let cur = g0; while (cur && !(cur[0] === s0[0] && cur[1] === s0[1])) { pts.unshift([b[0] + cur[0] * C, b[2] + cur[1] * C]); cur = came.get(K(...cur)); }
+    // 직선으로 갈 수 있는 점은 건너뛰어 자연스럽게
+    const out = []; let p = from; for (let k = 0; k < pts.length; k++) { const nxt = pts[k + 1]; if (nxt) { let clear = true; const L = Math.hypot(nxt[0] - p[0], nxt[1] - p[1]); for (let q = 0.15; q < L; q += 0.15) { const x = p[0] + (nxt[0] - p[0]) * q / L, z = p[1] + (nxt[1] - p[1]) * q / L; if (!free(x, z)) { clear = false; break; } } if (clear) continue; } out.push(pts[k]); p = pts[k]; }
+    out.push(to); return out;
+  }
+  const UPY = W.stairs ? heightAt(W.stairs.top[0], W.stairs.top[1] - 0.6) : 0;
+  const freeOn = up => up ? (x, z) => (W.walkable ? W.walkable(x, z, UPY) : true) && heightAt(x, z) > 1.2 : (x, z) => (!W.nav || W.nav.free(x, z)) && heightAt(x, z) < 1.2;
+  function planPath(from, fromUp, to, toUp) {
+    const b = W.bounds; let pts = [];
+    if (!isLib && ST.home && from[1] < -4.6 && from[0] < -0.6) { pts.push([-0.45, from[1]], [-0.45, -3.55]); from = [-0.45, -3.55]; }   // 카페: 카운터 뒤에서 옆 통로로 나오기
+    if (W.stairs && fromUp !== toUp) {   // 층이 다르면 계단으로
+      const [bot, top] = [W.stairs.bottom, W.stairs.top];
+      if (!fromUp) pts = pts.concat(gridPath(from, bot, freeOn(false), b), [top]), from = top;
+      else pts = pts.concat(gridPath(from, top, freeOn(true), b), [bot]), from = bot;
+    }
+    return pts.concat(gridPath(from, to, freeOn(toUp), b));
+  }
+  function spotNear(x, z, up, fromX, fromZ) {   // 올라간 사람 옆 바닥 중 직원이 서 있을 곳
+    const free = freeOn(up), d0 = Math.hypot(fromX - x, fromZ - z) || 1, ux = (fromX - x) / d0, uz = (fromZ - z) / d0;
+    for (let k = 0; k < 24; k++) { const a = Math.atan2(uz, ux) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.4, r = 0.9 + (k > 12 ? 0.5 : 0); const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (free(px, pz)) return [px, pz]; }
+    return [x + ux, z + uz];
+  }
+  const staffLine = txt => say(W.staff.root, txt, 2600, true, isLib ? '사서냥' : '직원냥');
+  function climberPos(uid) { if (uid === me.id) return myCat.root.position; const A = actors.get(uid); return A ? A.cat.root.position : null; }
+  function updateClimbers() {
+    // 나: 가구 위에 내려앉으면 '올라감', 바닥을 밟아야 '내려옴' (공중·탁자 위 점프는 그대로 올라가 있는 걸로)
+    const q = myCat.root.position, g0 = heightAt(q.x, q.z);
+    if (PH.y != null && !PH.air) { if (PH.y - g0 > 0.25) meUp = true; else if (PH.y - g0 < 0.05) meUp = false; }
+    if (mySeat) meUp = false;
+    if (meUp) { if (!climb.has(me.id)) climb.set(me.id, performance.now()); } else climb.delete(me.id);
+    for (const [uid, A] of actors) { if (uid === me.id) continue; const p2 = A.cat.root.position, gg = heightAt(p2.x, p2.z);
+      if (A.ty != null && A.ty - gg > 0.25 && !A.seat) { if (!climb.has(uid)) climb.set(uid, performance.now()); } else if (A.ty == null || A.ty - gg < 0.05 || A.seat) climb.delete(uid); }
+    for (const uid of [...climb.keys()]) if (uid !== me.id && !actors.has(uid)) climb.delete(uid);
+    let first = null; for (const [uid, t] of climb) if (!first || t < first[1]) first = [uid, t]; return first ? first[0] : null;
+  }
+  function staffTick(dt) {
+    const S0 = W.staff; if (!ST.home) {
+      ST.home = { x: S0.root.position.x, y: S0.root.position.y, z: S0.root.position.z, yaw: S0.root.rotation.y, seat: S0.mode === 'sit' ? { x: S0.root.position.x, z: S0.root.position.z, y: S0.seatY, yaw: S0.root.rotation.y, desk: null } : null };
+      ST.fx = isLib ? angerMark(S0) : tears(S0); }
+    if (!isLib && ST.fx.visible) ST.fx.userData.tick(dt);
+    if (isLib && ST.fx.visible) { const k = performance.now() / 1000; ST.fx.scale.setScalar(0.55 + 0.12 * Math.abs(Math.sin(k * 7))); }
+    const who = updateClimbers(), tp = who ? climberPos(who) : null;
+    const sq = S0.root.position, sUp = sq.y > 1.2;
+    if (ST.phase !== 'home') { if (!(ST.phase === 'back' && Math.hypot(sq.x - ST.home.x, sq.z - ST.home.z) < 0.05)) sq.y = (!isLib && sq.z < -4.6 && sq.x < -0.6) ? ST.home.y : heightAt(sq.x, sq.z); }
+    const go = () => { const tUp = tp.y > 1.2 + 0.25 ? heightAt(tp.x, tp.z) > 1.2 : false; const [tx, tz] = spotNear(tp.x, tp.z, tUp, sq.x, sq.z); ST.goal = [tx, tz]; S0.followPath(planPath([sq.x, sq.z], sUp, [tx, tz], tUp), () => { ST.phase = 'scold'; ST.lineT = 0; }); };
+    if (tp && (ST.phase === 'home' || ST.phase === 'back')) {   // 달려가기 시작
+      ST.phase = 'go'; ST.who = who; ST.retarget = 1.2; ST.fx.visible = true; S0.pose = isLib ? 'stomp' : null;
+      S0.speed = 1.6 * CAT_SCALE * 2.6 * (isLib ? 1.2 : 1.35);
+      staffLine(isLib ? '씩씩…! 거기 누구냥!!' : '으아앙… 손님!! ㅠㅠ');
+      if (S0.mode === 'sit') S0.stand(go); else go();
+    } else if (ST.phase === 'go' || ST.phase === 'scold') {
+      if (!tp) {   // 다 내려왔으면 제자리로
+        staffLine(isLib ? '휴… 조용히 공부하라냥' : '감사합니다냥… 훌쩍'); ST.fx.visible = false; S0.pose = null; ST.phase = 'back'; S0.speed = 1.6 * CAT_SCALE * 2.6;
+        const hUp = ST.home.y > 1.2; const back = isLib ? planPath([sq.x, sq.z], sUp, [ST.home.x, ST.home.z], hUp) : gridPath([sq.x, sq.z], [-0.45, -3.55], freeOn(false), W.bounds).concat([[-0.45, ST.home.z], [ST.home.x, ST.home.z]]);
+        S0.followPath(back, () => {
+          S0.root.position.set(ST.home.x, ST.home.y, ST.home.z); S0.root.rotation.y = ST.home.yaw; if (ST.home.seat) S0.sit(ST.home.seat); ST.phase = 'home'; });
+        return;
+      }
+      if (who !== ST.who) { ST.who = who; ST.phase = 'go'; ST.retarget = 0; S0.pose = isLib ? 'stomp' : null; }   // 다음 사람(먼저 올라간 순서대로)
+      if (ST.phase === 'go') {
+        ST.retarget -= dt; ST.puffT -= dt; if (isLib && ST.puffT <= 0) { ST.puffT = 2.2; staffLine('씩씩…'); }
+        if (S0.mode !== 'walk' && Math.hypot(sq.x - tp.x, sq.z - tp.z) < 2.0) { ST.phase = 'scold'; ST.lineT = 0; }
+        else if (ST.retarget <= 0) { ST.retarget = 1.5; if (!ST.goal || Math.hypot(ST.goal[0] - tp.x, ST.goal[1] - tp.z) > 1.6 || S0.mode !== 'walk') go(); }
+      } else {   // 말리기: 발 쿵쿵 · 앞발 휘적 · 안절부절
+        if (S0.mode !== 'walk') { S0.pose = 'fuss'; S0.root.rotation.y = Math.atan2(tp.x - sq.x, tp.z - sq.z); }
+        ST.lineT -= dt;
+        if (Math.hypot(sq.x - tp.x, sq.z - tp.z) > 2.6) { ST.phase = 'go'; ST.retarget = 0; S0.pose = isLib ? 'stomp' : null; }
+        else if (ST.lineT <= 0) { ST.lineT = 3.4; const A = actors.get(who); const nm = who === me.id ? '' : (A && A.nick ? A.nick.replace(' (나)', '') + '님, ' : '');
+          staffLine(isLib ? `${nm}도서관에서는 정숙해야 해냥!! 당장 내려오라냥!!` : `${nm}올라가시면 안 돼냥!!! ㅠㅠ`); }
+      }
+    }
+  }
   function freeSpot(x, z) {
     for (let k = 0; k < 14; k++) {
       const a = k * 2.4, r = k ? 0.4 + k * 0.12 : 0, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
@@ -260,12 +404,23 @@ async function room3D(app, room, { api, me, refreshMe }) {
 
   // 다른 친구들 (실시간 채널)
   const ch = api.channel(room.id === 'studycafe' ? { ...room, members: [me.id, ...studyCafeBots(api)] } : room);
+  // 친구 음료: 친구가 앉은 자리 책상 위에 같은 음료를 보여줌 (마시는 동작도 같이)
+  function syncPeerCup(A, d) {
+    A.lastDrink = d || null;
+    const key = d && A.seat && A.seat.cup ? `${d.m}|${d.s}|${A.seat.id}` : '';
+    if (key === (A.cupKey || '')) return;
+    if (A.cupObj) { scene.remove(A.cupObj); A.cupObj = null; A.cat.cup = null; if (A.cat.act && A.cat.act.name === 'sip') A.cat.act = null; }
+    A.cupKey = key; if (!key) return;
+    try { const c = buildDrink(d.m, d.s); c.position.set(...A.seat.cup); c.userData.home = c.position.clone(); scene.add(c); A.cupObj = c; A.cat.cup = c; A.cat.nextSip = 10 + Math.random() * 20; } catch (e) { A.cupKey = ''; }
+  }
   ch.on('peers', list => {
     for (const p of list) {
       if (actors.has(p.uid)) { // 이미 있는 친구: 상태·메시지만 갱신
         const A = actors.get(p.uid); if (p.msg !== undefined && p.msg !== A.msg) setMsg(A, p.msg || '');
-        if (p.seatId && (!A.seat || A.seat.id !== p.seatId)) { const s = W.seats.find(x => x.id === p.seatId); if (s) { if (A.seat) seatTaken.delete(A.seat.id); A.seat = s; seatTaken.set(s.id, p.uid); A.cat.sit({ ...s, study: p.state === 'study' }); } }
+        if (!p.seatId && A.seat && A.cat.mode !== 'walk') { const s = A.seat; seatTaken.delete(s.id); A.seat = null; syncPeerCup(A, null); A.cat.stand(() => { const [ax, az] = seatApproach(s); A.cat.root.position.set(ax, heightAt(ax, az), az); }); }
+        if (p.seatId && (!A.seat || A.seat.id !== p.seatId) && seatClaim(p.uid, p.seatId, p.sitT) === 'ok') { const s = W.seats.find(x => x.id === p.seatId); if (s) { if (A.seat) seatTaken.delete(A.seat.id); A.seat = s; seatTaken.set(s.id, p.uid); A.cat.sit({ ...s, study: p.state === 'study' }); } }
         if (p.state) { A.state = p.state === 'study' ? 'studying' : p.state; setStt(A, A.state); if (A.seat && A.cat.mode !== 'walk') A.cat.mode = p.state === 'study' ? 'study' : 'sit'; }
+        syncPeerCup(A, p.drink);
         continue;
       }
       const c = new Cat(p.kind); c.setScale(CAT_SCALE); c.equip((p.acc || []).map(a => ALL_ITEMS[a]?.key || a)); c.setBackpack(true); scene.add(c.root);
@@ -273,8 +428,10 @@ async function room3D(app, room, { api, me, refreshMe }) {
       let seat = p.seatId ? W.seats.find(s => s.id === p.seatId) : room.type === 'study' ? W.seats.find(s => s.num === p.seat) : null;
       if (!seat && p.bot) seat = W.seats.find(s => !seatTaken.has(s.id) && !s.mine && !s.rest);
       if (seat && (p.state === 'study' || p.seatId)) { seatTaken.set(seat.id, p.uid); A.seat = seat; c.sit({ ...seat, study: p.state === 'study' }); A.state = p.state === 'study' ? 'studying' : 'free'; setStt(A, A.state); }
+      else if (p.moved && p.x != null) { c.root.position.set(p.x, heightAt(p.x, p.z), p.z); }   // 이미 돌아다니던 친구는 지금 있는 자리에
       else { const [sx, sz] = freeSpot(W.spawn[0] - 2 + Math.random() * 4, W.spawn[1] - 1); c.root.position.set(sx, 0, sz); }
       if (p.msg) setMsg(A, p.msg);
+      syncPeerCup(A, p.drink);
     }
     try { drawTitle(); } catch (e) { }
   });
@@ -288,10 +445,14 @@ async function room3D(app, room, { api, me, refreshMe }) {
   });
   ch.on('chat', ({ uid, msg }) => { const A = actors.get(uid); if (A) setMsg(A, msg); });
   // 실시간: 다른 사람이 걸어가거나 앉음
-  ch.on('move', ({ uid, x, z }) => { const A = actors.get(uid); if (!A) return; if (A.seat) { const s = A.seat; seatTaken.delete(s.id); A.seat = null; A.cat.stand(() => { const [ax, az] = seatApproach(s); A.cat.root.position.set(ax, heightAt(ax, az), az); go(A.cat, x, z); }); return; } go(A.cat, x, z); });
-  ch.on('sit', ({ uid, seatId }) => { const A = actors.get(uid); const s = W.seats.find(x => x.id === seatId); if (!A || !s) return; A.seat = s; seatTaken.set(s.id, uid); A.cat.sit({ ...s, study: false }); });
-  ch.on('leave', ({ uid }) => { const A = actors.get(uid); if (!A || uid === me.id) return; scene.remove(A.cat.root); A.el.remove(); if (A.seat) seatTaken.delete(A.seat.id); actors.delete(uid); drawTitle(); });
-  ch.start();
+  ch.on('move', ({ uid, x, z, y }) => { const A = actors.get(uid); if (!A) return; A.ty = y; if (A.seat) { const s = A.seat; seatTaken.delete(s.id); A.seat = null; syncPeerCup(A, A.lastDrink); A.cat.stand(() => { const [ax, az] = seatApproach(s); A.cat.root.position.set(ax, heightAt(ax, az), az); go(A.cat, x, z); }); return; }
+    // 탁자 위로 가거나 탁자 위에서 움직이면 길찾기 대신 곧장 (가구를 피해 돌아가다 엉뚱한 곳에 서지 않게)
+    const q = A.cat.root.position, up = (y != null && y - heightAt(x, z) > 0.2) || q.y - heightAt(q.x, q.z) > 0.2;
+    if (up) { if (Math.hypot(q.x - x, q.z - z) > 2.5) q.set(x, q.y, z); A.cat.path = []; A.cat.walkTo(x, z); } else go(A.cat, x, z, () => { const r = A.cat.root.position; if (Math.hypot(r.x - x, r.z - z) > 0.05 && Math.hypot(r.x - x, r.z - z) < 1.6) A.cat.walkTo(x, z); }); });
+  ch.on('sit', ({ uid, seatId, t }) => { const A = actors.get(uid); const s = W.seats.find(x => x.id === seatId); if (!A || !s) return; if (seatClaim(uid, seatId, t) === 'ignore') return; A.seat = s; seatTaken.set(s.id, uid); A.cat.sit({ ...s, study: false }); });
+  ch.on('leave', ({ uid }) => { const A = actors.get(uid); if (!A || uid === me.id) return; if (uid === room.host) setTimeout(() => life && life.beatNow && life.beatNow(), 1500); if (A.cupObj) scene.remove(A.cupObj); scene.remove(A.cat.root); A.el.remove(); if (A.seat) seatTaken.delete(A.seat.id); actors.delete(uid); drawTitle(); });
+  // 들어오자마자 내 위치를 알려줌 → 먼저 와 있던 친구 화면에서도 진짜 자리에 보임
+  Promise.resolve(ch.start()).then(() => setTimeout(() => { const p = myCat.root.position; ch.send('move', { x: p.x, z: p.z, y: p.y }); }, 400));
 
   // 음악
   let track = room.type === 'study' ? null : room.track;
@@ -299,7 +460,7 @@ async function room3D(app, room, { api, me, refreshMe }) {
   if (track) { try { Music.play(track); } catch (e) {} }
 
   /* ----- HUD ----- */
-  const S = makeStudy({ api, room, onChange: () => drawHud() });
+  const S = makeStudy({ api, room, onChange: () => drawHud(), onGoal: () => setTimeout(() => endBtn(true), 1800) });
   const muteBtn = h('button', { class: 'hud-btn', 'aria-label': '음악 켜고 끄기' });
   const drawMute = () => { muteBtn.innerHTML = ''; muteBtn.append(ic(muted ? 'mute' : 'volume', 26)); muteBtn.classList.toggle('off', muted); };
   muteBtn.onclick = () => { muted = !muted; Music.setVolume(muted ? 0 : 0.5); drawMute(); toast(muted ? '음악 끔 (나만)' : '음악 켬'); };
@@ -310,7 +471,7 @@ async function room3D(app, room, { api, me, refreshMe }) {
   const topRow = h('div', { class: 'hud-top' },
     h('button', { class: 'hud-btn', 'aria-label': '나가기', onclick: exit }, ic('door', 26)), titleEl,
     muteBtn,
-    h('button', { class: 'hud-btn invite', 'aria-label': '친구 초대', onclick: () => inviteModal(api, me, { kind: 'room', roomId: room.id, title: room.title }) }, ic('invite', 26)),
+    h('button', { class: 'hud-btn invite', 'aria-label': '친구 초대', onclick: () => inviteModal(api, me, { kind: 'room', roomId: room.id, title: room.title }, { here: () => [...actors.keys()] }) }, ic('invite', 26)),
     room.type !== 'study' ? h('button', { class: 'hud-btn', 'aria-label': '방 설정', onclick: () => settingsModal(api, room, me, drawTitle) }, ic('settings', 26)) : null);
   const hint = h('div', { class: 'hint-pill' }); const danceLbl = h('div', { class: 'dance-lbl' });
   const row = h('div', { class: 'hud-row' });
@@ -324,7 +485,14 @@ async function room3D(app, room, { api, me, refreshMe }) {
   joy.addEventListener('pointerup', joyEnd); joy.addEventListener('pointercancel', joyEnd);
   function joyMove(e) { const r = joy.getBoundingClientRect(), R = r.width / 2; let dx = e.clientX - r.left - R, dy = e.clientY - r.top - R; const d = Math.hypot(dx, dy), m = R * 0.62; if (d > m) { dx *= m / d; dy *= m / d; } J.x = dx / m; J.y = dy / m; joy.firstChild.style.transform = `translate(${dx}px,${dy}px)`; }
   // 조이스틱을 누른 채로도 눌리게 click 대신 pointerdown (멀티터치)
-  jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (mySeat) return toast('앉아 있을 땐 점프할 수 없어'); myCat.jump(); ch.send('state', { state: 'jump' }); });
+  // 점프: 한 번 = 1m, 공중에서 한 번 더 = 더블점프(처음 뛴 곳보다 최대 1.5m). 그 이상은 안 올라감
+  const G = 13;
+  function doJump() {
+    if (mySeat || myCat.mode === 'sit' || myCat.mode === 'study') return;
+    if (PH.air) { if (PH.dbl || PH.base == null) return; PH.dbl = true; const want = PH.base + 1.5 - PH.y; if (want > 0.05) { PH.vy = Math.sqrt(2 * G * want); ch.send('state', { state: 'jump' }); } return; }
+    if (myCat.mode === 'dance') myCat.stopDance(); PH.air = true; PH.dbl = false; PH.y = myCat.root.position.y; PH.base = PH.y; PH.vy = Math.sqrt(2 * G * 1.0); ch.send('state', { state: 'jump' });
+  }
+  jumpBtn.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (mySeat) return toast('앉아 있을 땐 점프할 수 없어'); doJump(); });
   jumpBtn.style.touchAction = 'none';
   root.append(topRow, tcard, bottom, wallet(me)); const wl = root.lastChild; Object.assign(wl.style, { position: 'absolute', right: '12px', top: 'calc(64px + env(safe-area-inset-top))', zIndex: 5 });
   tcard.style.top = 'calc(112px + env(safe-area-inset-top))';
@@ -362,7 +530,9 @@ async function room3D(app, room, { api, me, refreshMe }) {
   let lastPresence = '';
   function drawHud() {
     row.innerHTML = ''; tcard.update(); drawTitle();
-    const pres = JSON.stringify({ state: S.state, seatId: mySeat?.id || null }); if (pres !== lastPresence) { lastPresence = pres; ch.send('presence', JSON.parse(pres)); }
+    // 공부 중엔 쓸 수 없는 조이스틱·점프 버튼은 숨김
+    try { const hide = S.state === 'studying'; joy.style.display = hide ? 'none' : ''; jumpBtn.style.display = hide ? 'none' : ''; } catch (e) { }
+    const pres = JSON.stringify({ state: S.state, seatId: mySeat?.id || null, sitT: mySeat ? mySitT : 0, drink: S.drink ? { m: S.drink.menu, s: S.drink.size } : null }); if (pres !== lastPresence) { lastPresence = pres; ch.send('presence', JSON.parse(pres)); }
     setStt(meA, S.state);
     const st = S.state;
     const B = (label, fn, cls = '') => h('button', { class: 'btn small ' + cls, onclick: fn }, label);
@@ -393,7 +563,7 @@ async function room3D(app, room, { api, me, refreshMe }) {
     const box = h('div', { class: 'catmenu' });
     const m = modal(null, box); m.box.classList.add('compact'); m.box.parentElement.classList.add('sheet');
     const tab = k => { box.innerHTML = '';
-      box.append(h('div', { class: 'catmenu-tabs' }, ...[['react', '반응', 'react'], ['dance', '춤', 'dance'], ['message', myMsg ? '메시지 지우기' : '메시지', 'message']].map(([kk, l, icn]) => h('button', { class: kk === k ? 'on' : '', onclick: () => kk === 'message' ? (m.close(), msgBtn()) : tab(kk) }, ic(icn, 28), l))));
+      box.append(h('div', { class: 'catmenu-tabs' }, ...[['react', '반응', 'react'], ['dance', '춤', 'dance'], ['message', myMsg ? '메시지 수정' : '메시지', 'message']].map(([kk, l, icn]) => h('button', { class: kk === k ? 'on' : '', onclick: () => kk === 'message' ? (m.close(), msgBtn()) : tab(kk) }, ic(icn, 28), l))));
       if (k === 'react') box.append(h('div', { class: 'emoji-bar wrap' }, ...emojis.map(e => h('button', { onclick: () => { popEmoji(meA, e.id); ch.send('emoji', { emoji: e.id }); m.close(); } }, sticker(e.id, 40)))), h('p', { class: 'muted', style: { margin: 0 } }, '이모지 가챠에서 뽑은 이모지도 여기 나와.'));
       if (k === 'dance') { if (mySeat) box.append(h('p', { class: 'muted' }, '앉아 있을 땐 춤을 출 수 없어. 일어나서 춰줘!')); else box.append(...danceButtons(() => m.close())); }
     };
@@ -401,7 +571,7 @@ async function room3D(app, room, { api, me, refreshMe }) {
   }
   function moreMenu() {
     const m = modal('반응 · 메시지', h('div', { class: 'list' }, h('div', { class: 'emoji-bar' }, ...emojis.map(e => h('button', { onclick: () => { popEmoji(meA, e.id); ch.send('emoji', { emoji: e.id }); m.close(); } }, sticker(e.id, 38)))),
-      h('button', { class: 'btn ghost block', onclick: () => { m.close(); msgBtn(); } }, myMsg ? '내 메시지 지우기' : '한 줄 메시지 쓰기')));
+      h('button', { class: 'btn ghost block', onclick: () => { m.close(); msgBtn(); } }, myMsg ? '내 메시지 고치기·지우기' : '한 줄 메시지 쓰기')));
   }
   function msgBtn() { messageModal(myMsg, t => { myMsg = t; setMsg(meA, t); ch.send('chat', { msg: t }); drawHud(); }); }
   function emojiMenu() {
@@ -485,7 +655,7 @@ async function room3D(app, room, { api, me, refreshMe }) {
     draw(); const m = modal('직원 고양이: 무엇을 드릴까요?', body);
   }
   let cup = null;
-  function placeCup() { if (cup) scene.remove(cup); if (!mySeat || !mySeat.cup || !S.drink) return; cup = buildDrink(S.drink.menu, S.drink.size); if (myCat.sleeveLook) { const sl = buildSleeve(myCat.sleeveLook, 0.088, 0.1); sl.position.y = 0.13; cup.add(sl); } cup.position.set(...mySeat.cup); scene.add(cup); cupLevel = 1; myCat.cup = cup; myCat.nextSip = 10 + Math.random() * 8; }
+  function placeCup() { if (cup) scene.remove(cup); if (!mySeat || !mySeat.cup || !S.drink) return; cup = buildDrink(S.drink.menu, S.drink.size); if (myCat.sleeveLook) { const sl = buildSleeve(myCat.sleeveLook, 0.088, 0.1); sl.position.y = 0.13; cup.add(sl); } cup.position.set(...mySeat.cup); cup.userData.home = cup.position.clone(); scene.add(cup); cupLevel = 1; myCat.cup = cup; myCat.nextSip = 10 + Math.random() * 8; }
   let cupLevel = 1; myCat.onSip = () => { if (!cup) return; cupLevel = Math.max(0.1, cupLevel - 0.09); setDrinkLevel(cup, cupLevel); };
   function pomoModal() {
     let study = 25, rest = 5;
@@ -496,17 +666,26 @@ async function room3D(app, room, { api, me, refreshMe }) {
       h('button', { class: 'btn block', onclick: async () => { await S.start({ pomo: { study, rest } }); m.close(); myCat.mode = 'study'; drawHud(); toast(`${study}분 공부 시작!`, 'good'); } }, '시작')); };
     draw(); const m = modal('뽀모도로 설정', body);
   }
-  async function endBtn() {
+  async function endBtn(autoArg) {
+    const auto = autoArg === true;   // 버튼으로 누르면 클릭 정보가 들어오므로 true일 때만 '자동 종료'
+    if (auto && !S.sid) return;
     const lost = S.drink && !S.drink.done;
-    if (lost && !(await confirmBox('공부 끝내기', '음료 목표를 아직 못 채웠어. 지금 끝내면 낸 멸치는 돌려받지 못해. 그래도 끝낼까?', '끝내기'))) return;
+    if (!auto && lost && !(await confirmBox('공부 끝내기', '음료 목표를 아직 못 채웠어. 지금 끝내면 낸 멸치는 돌려받지 못해. 그래도 끝낼까?', '끝내기'))) return;
     if (myCat.act && myCat.act.name === 'sip') myCat.act = null; const r = await S.end(); if (cup) { scene.remove(cup); cup = null; } myCat.cup = null;
-    toast(`수고했어! 이번에 ${fmtTime(r.total)} 공부했어`, 'good'); myCat.mode = 'sit'; refreshMe(); drawHud();
+    toast(auto ? `음료 목표 달성! 공부를 자동으로 마쳤어 (${fmtTime(r.total)})` : `수고했어! 이번에 ${fmtTime(r.total)} 공부했어`, 'good'); myCat.mode = 'sit'; refreshMe(); drawHud();
   }
   function standUp(byJoy) {
     if (S.sid && S.state === 'studying') S.pause(true);
     if (room.type === 'study' && Music.current()) Music.stop();
     const s = mySeat; mySeat = null; seatTaken.delete(s.id); drawHud();
     myCat.stand(() => { const [ax, az] = seatApproach(s); myCat.root.position.set(ax, heightAt(ax, az), az); myCat.root.rotation.y = s.front ? s.yaw : s.yaw + Math.PI; standing = false; if (!byJoy) { const sg = s.front ? 1 : -1, [fx, fz] = freeSpot(ax + sg * Math.sin(s.yaw) * 0.4, az + sg * Math.cos(s.yaw) * 0.4); walkTo(fx, fz); } });
+  }
+  // 같은 의자에 거의 동시에 앉으면: 먼저 앉은 사람(시각이 같으면 아이디 순)이 자리 차지, 늦은 사람은 일어남
+  let mySitT = 0;
+  function seatClaim(uid, seatId, t) {
+    if (!mySeat || mySeat.id !== seatId || uid === me.id || room.type === 'study') return 'ok';
+    if ((t || 0) < mySitT || ((t || 0) === mySitT && uid < me.id)) { toast('앗, 친구가 먼저 앉았어! 다른 자리를 골라줘'); standUp(false); return 'ok'; }
+    return 'ignore';
   }
   function sitAt(seat) {
     if (!seat) return;
@@ -516,8 +695,9 @@ async function room3D(app, room, { api, me, refreshMe }) {
     if (seat.rest && S.sid && S.state === 'studying') return toast('공부 중엔 쉬는 자리에 못 가. [쉬기]를 먼저 눌러줘');
     const front = seatApproach(seat);
     walkTo(front[0], front[1], () => {
-      seatTaken.set(seat.id, me.id); mySeat = seat; if (!seat.rest) S.seat = seat;
-      myCat.sit({ ...seat, study: false }); ch.send('sit', { seatId: seat.id });
+      if (seatTaken.has(seat.id) && seatTaken.get(seat.id) !== me.id) return toast('앗, 친구가 먼저 앉았어! 다른 자리를 골라줘');
+      seatTaken.set(seat.id, me.id); mySeat = seat; mySitT = Date.now(); if (!seat.rest) S.seat = seat;
+      myCat.sit({ ...seat, study: false }); ch.send('sit', { seatId: seat.id, t: mySitT });
       camFocus = { t: 0, pos: new THREE.Vector3(seat.x + Math.sin(seat.yaw) * 2.2 - Math.cos(seat.yaw) * 1.25, seat.y + 1.85, seat.z + Math.cos(seat.yaw) * 2.2 + Math.sin(seat.yaw) * 1.25) };  // 정면에서 30° 오른쪽, 35° 내려다봄
       if (S.sid && (S.state === 'paused') && !seat.rest) S.pause(false);
       if (S.sid && S.state === 'studying') myCat.mode = 'study';
@@ -538,7 +718,7 @@ async function room3D(app, room, { api, me, refreshMe }) {
     if (S.sid) { if (!(await confirmBox('나가기', '공부 중이야. 지금 나가면 여기까지만 기록돼.', '나가기'))) return; await S.end(); }
     const peers = [...actors.values()].filter(a => a.uid !== me.id);
     const ok = await leaveFlow(api, room, me, peers); if (!ok) return;
-    location.hash = '#/rooms';
+    life.markLeft(); location.hash = '#/rooms';
   }
 
   /* ----- 클릭: 의자·직원·LP·바닥 ----- */
@@ -574,7 +754,7 @@ async function room3D(app, room, { api, me, refreshMe }) {
   }
   // 키보드 (PC)
   const keys = {};
-  const kd = e => { keys[e.key.toLowerCase()] = true; if (e.key === ' ') { myCat.jump(); e.preventDefault(); } };
+  const kd = e => { keys[e.key.toLowerCase()] = true; if (e.key === ' ') { doJump(); e.preventDefault(); } };
   const ku = e => { keys[e.key.toLowerCase()] = false; };
   window.addEventListener('keydown', kd); window.addEventListener('keyup', ku);
 
@@ -597,17 +777,29 @@ async function room3D(app, room, { api, me, refreshMe }) {
         camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize(); rgt.set(-fwd.z, 0, fwd.x);
         const dx = rgt.x * mx - fwd.x * my, dz = rgt.z * mx - fwd.z * my, dl = Math.hypot(dx, dz) || 1;
         const p = myCat.root.position, st = myCat.speed * mag * dt * 1.6;
-        const tryAt = (ax, az) => W.walkable ? W.walkable(ax, az, p.y) : (!W.nav || W.nav.free(ax, az));
+        const high = PH.air || (PH.y != null && PH.y - heightAt(p.x, p.z) > 0.2);   // 탁자 위나 공중: 물건 높이로 막힘 판정
+        const [bx0, bx1, bz0, bz1] = W.bounds;
+        const tryAt = (ax, az) => high ? (ax > bx0 && ax < bx1 && az > bz0 && az < bz1 && !blockedAt(ax, az, PH.y)) : W.walkable ? W.walkable(ax, az, p.y) : (!W.nav || W.nav.free(ax, az));
         let nx = p.x + dx / dl * st * 3, nz = p.z + dz / dl * st * 3;
         if (!tryAt(nx, nz)) { if (tryAt(nx, p.z)) nz = p.z; else if (tryAt(p.x, nz)) nx = p.x; else { nx = p.x; nz = p.z; } }
         if (nx !== p.x || nz !== p.z) { if (myCat.mode === 'dance') myCat.stopDance(); myCat.path = []; myCat.target = new THREE.Vector2(nx, nz); myCat.mode = 'walk'; myCat.onArrive = null; myCat.speed = 1.6 * CAT_SCALE * 2.6 * Math.max(0.5, mag); }
-        moving = true; if (t - lastSend > 300) { lastSend = t; ch.send('move', { x: nx, z: nz }); }
+        moving = true; if (t - lastSend > 300) { lastSend = t; ch.send('move', { x: nx, z: nz, y: PH.y }); }
       }
-    } else { if (moving) { moving = false; standing = false; warned = false; const p = myCat.root.position; if (myCat.mode === 'walk' && !myCat.onArrive) { myCat.target = null; myCat.mode = 'idle'; } ch.send('move', { x: p.x, z: p.z }); } }
-    for (const A of actors.values()) { A.cat.update(dt); if (A.cat.mode !== 'sit' && A.cat.mode !== 'study') A.cat.root.position.y = heightAt(A.cat.root.position.x, A.cat.root.position.z); }
+    } else { if (moving) { moving = false; standing = false; warned = false; const p = myCat.root.position; if (myCat.mode === 'walk' && !myCat.onArrive) { myCat.target = null; myCat.mode = 'idle'; } ch.send('move', { x: p.x, z: p.z, y: PH.y }); } }
+    for (const A of actors.values()) { A.cat.update(dt); if (A.cat.mode !== 'sit' && A.cat.mode !== 'study') { const q = A.cat.root.position, g0 = heightAt(q.x, q.z); q.y = A.ty != null && A.ty > g0 + 0.05 ? q.y + (A.ty - q.y) * Math.min(1, dt * 10) : g0; } }
+    // 내 고양이 높이: 점프(중력) · 탁자 위 걷기 · 가장자리에서 떨어지기
+    { const q = myCat.root.position;
+      if (mySeat || myCat.mode === 'sit' || myCat.mode === 'study') { PH.y = null; PH.air = false; }
+      else {
+        if (PH.y == null) PH.y = q.y;
+        if (PH.air) { const prev = PH.y; PH.y += PH.vy * dt - 0.5 * G * dt * dt; PH.vy -= G * dt; const sp = supportAt(q.x, q.z, prev);
+          if (PH.vy <= 0 && PH.y <= sp) { PH.y = sp; PH.air = false; PH.vy = 0; ch.send('move', { x: q.x, z: q.z, y: PH.y }); } }
+        else { const sp = supportAt(q.x, q.z, PH.y + 0.05); if (sp < PH.y - 0.06) { PH.air = true; PH.vy = 0; PH.dbl = false; PH.base = PH.y; } else PH.y = sp; }
+        q.y = PH.y;
+      } }
     { const L = [...actors.values()].filter(A => !A.seat && A.cat.mode !== 'sit' && A.cat.mode !== 'study');
       for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i].cat.root.position, b = L[j].cat.root.position; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d < 0.6 && d > 1e-4 && Math.abs(a.y - b.y) < 0.5) { const k = (0.6 - d) * 0.5 * Math.min(1, dt * 8) / d; if (L[i].cat.mode !== 'walk') { a.x -= dx * k; a.z -= dz * k; } if (L[j].cat.mode !== 'walk') { b.x += dx * k; b.z += dz * k; } } } }
-    if (W.staff) W.staff.update(dt);
+    if (W.staff) { W.staff.update(dt); try { staffTick(dt); } catch (e) { console.warn(e); } }
     { const night = Math.min(1, tickSky(dt)); hemi.intensity = hemiBase * (1 - 0.68 * night); sun.intensity = 0.9 * (1 - 0.92 * night); scene.background.set(night > 0.5 ? '#1a1820' : (W.bg || '#f5ead8')); const hr = new Date().getHours() + new Date().getMinutes() / 60; sun.color.set(hr > 17 && hr < 19.3 ? '#ffb070' : '#fff3df'); for (const l of lights) { l.intensity = 6 * (1 - 0.15 * night); l.distance = 9 - 2.5 * night; l.color.set(night > 0.5 ? '#ffc27a' : (room.type === 'study' ? '#f4f7ff' : '#ffe3bf')); } }
     tickLP(W, dt, !!track);
     S.tick(); tcard.update();
@@ -632,13 +824,20 @@ async function room3D(app, room, { api, me, refreshMe }) {
   };
   raf = requestAnimationFrame(loop);
   drawHud();
-  window.__room = { useMachine, staffMenu, songRequest, say, setSkyHour, camera, controls, W, seats: W.seats, sitAt, startBtn, myCat, S, drawHud, endBtn };
+  window.__room = { danceMenu: () => danceMenu(), sendMe: () => { const p = myCat.root.position; ch.send('move', { x: p.x, z: p.z, y: PH.y != null ? PH.y : p.y }); }, actors, mySeatRef: () => mySeat, PH, ST, climb, supportAt, doJump, msgBtn: () => msgBtn(), placeCup: () => placeCup(), getCup: () => cup, useMachine, staffMenu, songRequest, say, setSkyHour, camera, controls, W, seats: W.seats, sitAt, startBtn, myCat, S, drawHud, endBtn };
   if (room.type === 'study') toast(`스터디카페에 왔어! 네 지정좌석은 ${mySeatNum}번이야`);
   const onHide = () => { if (document.visibilityState === 'hidden' && S.sid) S.beat(); };
   document.addEventListener('visibilitychange', onHide);
   const onUnload = () => { if (S.sid) api.endStudy(S.sid); };
   window.addEventListener('pagehide', onUnload);
+  const typeName = { cafe: '카페', library: '도서관', study: '스터디카페' }[room.type] || '공부방';
+  window.__where = ['room', room.type === 'study' ? '스터디카페' : `${typeName} · ${room.title}`];
+  const life = roomLife(api, room, me, {
+    onGone: () => { toast('방이 닫혔어'); location.hash = '#/rooms'; },
+    onHost: (prev, r) => { if (r.host === me.id) toast(`이제 네가 방장이야!${r.note ? ` 이전 방장의 한마디: "${r.note}"` : ''}`, 'good'); else toast(`${r.hostNick || r.host}가 새 방장이 됐어`); try { drawTitle(); } catch (e) {} },
+  });
   return async () => {
+    window.__where = null; life.stop();
     alive = false; cancelAnimationFrame(raf); ch.stop(); S.dispose(); Music.stop();
     if (S.sid) await S.end();
     window.removeEventListener('resize', resize); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku);
@@ -719,7 +918,7 @@ async function homeRoom(app, room, { api, me, refreshMe }) {
       Bt('photo', '집 사진', () => homePhotoMenu()),
       Bt('music', '음악', () => trackModal('줌 설정 > 배경 음악', Music.current(), true, id => id ? Music.play(id) : Music.stop(), '줌 방에선 각자 고른 곡을 혼자 들어.')),
       Bt('react', '반응·말', () => { const m = modal('반응 · 메시지', h('div', { class: 'list' }, h('div', { class: 'emoji-bar' }, ...emojis.map(e => h('button', { onclick: () => { popTile(meT, e.id); ch.send('emoji', { emoji: e.id }); m.close(); } }, sticker(e.id, 38)))),
-        h('button', { class: 'btn ghost block', onclick: () => { m.close(); messageModal(myMsg, t => { myMsg = t; meT.msg.textContent = t; ch.send('chat', { msg: t }); draw(); }); } }, myMsg ? '내 메시지 지우기' : '한 줄 메시지 쓰기'))); }));
+        h('button', { class: 'btn ghost block', onclick: () => { m.close(); messageModal(myMsg, t => { myMsg = t; meT.msg.textContent = t; ch.send('chat', { msg: t }); draw(); }); } }, myMsg ? '내 메시지 고치기·지우기' : '한 줄 메시지 쓰기'))); }));
     if (!S.sid) bar.append(Bt('play', '공부 시작', async () => { await S.start(); draw(); }));
     else if (S.state === 'studying') { bar.append(Bt('pause', '쉬기', () => S.pause(true))); }
     else bar.append(Bt('play', '다시 공부', () => S.pause(false)));
@@ -734,7 +933,7 @@ async function homeRoom(app, room, { api, me, refreshMe }) {
   async function exit() {
     if (S.sid) { if (!(await confirmBox('나가기', '공부 중이야. 지금 나가면 여기까지만 기록돼.', '나가기'))) return; await S.end(); }
     const ok = await leaveFlow(api, room, me, tiles.map(t => ({ uid: t.uid, nick: t.nick }))); if (!ok) return;
-    location.hash = '#/rooms';
+    life.markLeft(); location.hash = '#/rooms';
   }
   let raf, last = performance.now(), alive = true;
   const resize = () => renderer.setSize(innerWidth, innerHeight, false);
@@ -755,5 +954,10 @@ async function homeRoom(app, room, { api, me, refreshMe }) {
   draw();
   const onUnload = () => { if (S.sid) api.endStudy(S.sid); };
   window.addEventListener('pagehide', onUnload);
-  return async () => { alive = false; cancelAnimationFrame(raf); ch.stop(); S.dispose(); Music.stop(); if (S.sid) await S.end(); window.removeEventListener('resize', resize); window.removeEventListener('pagehide', onUnload); renderer.dispose(); };
+  window.__where = ['room', `줌 · ${room.title}`];
+  const life = roomLife(api, room, me, {
+    onGone: () => { toast('방이 닫혔어'); location.hash = '#/rooms'; },
+    onHost: (prev, r) => { if (r.host === me.id) toast(`이제 네가 방장이야!${r.note ? ` 이전 방장의 한마디: "${r.note}"` : ''}`, 'good'); else toast(`${r.hostNick || r.host}가 새 방장이 됐어`); const sp = title.querySelector('span'); if (sp) sp.textContent = `${VISIBILITY[room.visibility]} · 줌 스터디윗미${room.host === me.id ? ' · 방장' : ''}`; },
+  });
+  return async () => { window.__where = null; life.stop(); alive = false; cancelAnimationFrame(raf); ch.stop(); S.dispose(); Music.stop(); if (S.sid) await S.end(); window.removeEventListener('resize', resize); window.removeEventListener('pagehide', onUnload); renderer.dispose(); };
 }
