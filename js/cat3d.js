@@ -446,7 +446,9 @@ export class Cat {
     for (const id of ids) { if (ACCESSORIES[id]) continue; const it = ITEM[id]; if (!it) continue; const sl = SLOT_OF(it); if (slotTaken[sl]) continue; slotTaken[sl] = id; newIds.push(id); }
     if (newIds.some(hidesHair)) { const hi = newIds.findIndex(id => ITEM[id].type === 'hair'); if (hi >= 0) newIds.splice(hi, 1); }
     const hair = newIds.find(id => ITEM[id].type === 'hair');
-    const ctx = { hair: !!hair };
+    const topWear = newIds.some(id => SLOT_OF(ITEM[id]) === 'outfit' && !hidesHair(id));   // 옷을 입었으면 목도리·방울 등을 옷 두께만큼 바깥으로
+    const ctx = { hair: !!hair, hairId: hair, outfit: topWear };
+    if (this.anchors.neck) this.anchors.neck.scale.set(topWear ? 1.09 : 1, 1, topWear ? 1.1 : 1);
     for (const id of newIds) {
       const it = ITEM[id];
       if (it.type === 'bag') { this.setBagLook(it.look); continue; }

@@ -3,6 +3,8 @@
 // - Supabase 모드: config.js 에 주소·키를 넣으면 supabase-backend.js 를 사용 (멸치·뽑기는 서버 RPC로만 변경)
 import { ALL_ITEMS, MACHINES, TEN_PULL_MULT, DRINKS, LINES, START_MELCHI, MELCHI_PER_SECONDS, STUDY_CAFE_SEATS, DEFAULT_EMOJIS, CHARACTERS, LEGACY_PREFIX, wa } from './data.js';
 import { CONFIG } from '../config.js';
+import { bgHandle } from './bgserver.js';
+import { ocCanPlay, ocSuit, bellSums, hwMonth, turnUid } from './bgrules.js';
 import { SHOP_MACHINES, ITEM, buyPrice, FIVE_MULT, CAT_CHANGE_GOLD, dupRefund, COMPLETE_GOLD } from './catalog.js';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const cleanTitle = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 20);
@@ -95,6 +97,7 @@ function seedNotifs(d) {
   d.notifs.push({ id: rid('n'), to: 'admin', kind: 'signup', from: null, data: { nick: '지우' }, at: t - 3600000, read: false });
 }
 function load() { try { const s = localStorage.getItem(KEY); if (s) return migrate(JSON.parse(s)); } catch (e) {} const d = seed(); d.notifs = []; seedNotifs(d); d.v3 = true; d.v4 = true; d.v5 = true; d.v6 = true; d.v7 = true; save(d); return d; }
+const BG_BOTS = { bot_minji: '민지냥(컴)', bot_harin: '하린냥(컴)', bot_seojun: '서준냥(컴)', bot_yuna: '유나냥(컴)', bot_doyun: '도윤냥(컴)', bot_sua: '수아냥(컴)', bot_jiho: '지호냥(컴)', bot_hayul: '하율냥(컴)', bot_eunu: '은우냥(컴)' };
 function save(db) { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
 
 class DemoBackend {
@@ -413,6 +416,10 @@ class DemoBackend {
     if (patch.visibility === 'code' && !r.code) r.code = String(1000 + Math.floor(Math.random() * 9000));
     this._commit(); return { ok: true, room: r };
   }
+  async roomAway(id) { }
+  async setRoomEnv(id, env) { const r = this.db.rooms.find(x => x.id === id); if (!r) return { ok: false, msg: '방이 닫혔어' }; if (r.host !== this.uid) return { ok: false, msg: '방장만 바꿀 수 있어' };
+    r.env = env && env.mode === 'manual' ? { mode: 'manual', time: ['dawn', 'day', 'sunset', 'night'].includes(env.time) ? env.time : 'day', weather: ['clear', 'cloudy', 'rain', 'snow'].includes(env.weather) ? env.weather : 'clear' } : { mode: 'real' };
+    this._commit(); return { ok: true, room: await this.getRoom(id) }; }
   async roomBeat(id) { const r = this.db.rooms.find(x => x.id === id); if (!r) return { gone: true }; if (!r.members.includes(this.uid)) r.members.push(this.uid); this._commit(); return { ...r, code: undefined, hostNick: this.db.users[r.host]?.nick }; }
   async presence(kind, label) { const u = this.db.users[this.uid]; if (!u) return; const w = u.where || {}; u.where = { kind, label, since: w.kind === kind && w.label === label && now() - (u.lastSeen || 0) < 120000 ? w.since : now() }; u.lastSeen = now(); this._commit(); }
   async adminPresence(login) { const u = this.db.users[login]; if (!u) return null; const w = u.where || {}; return { online: now() - (u.lastSeen || 0) < 90000, lastSeen: u.lastSeen ? new Date(u.lastSeen).toISOString() : null, kind: w.kind || '', label: w.label || '', since: w.since ? new Date(w.since).toISOString() : null }; }
@@ -460,7 +467,7 @@ class DemoBackend {
     if (other) { if (old) this.db.seats[other] = old; else delete this.db.seats[other]; this._notify(other, 'seat', this.uid, { seat: old, old: seat }); }
     this._commit(); return { ok: true, swapped: other ? this.db.users[other].nick : null };
   }
-  async seatMap() { const m = {}; for (const [uid, n] of Object.entries(this.db.seats)) { const u = this.db.users[uid]; if (u) m[n] = { uid, nick: u.nick }; } return m; }
+  async seatMap() { const m = {}; for (const [uid, n] of Object.entries(this.db.seats)) { const u = this.db.users[uid]; if (u) m[n] = { uid, nick: u.nick, acc: (u.equip && u.equip.acc) || [] }; } return m; }
   async adminNotice(text) { const a = this._admin(); text = (text || '').trim().slice(0, 80); if (!text) return { ok: false, msg: '공지 내용을 적어줘' }; for (const u of Object.values(this.db.users)) if (u.role !== 'admin') this._notify(u.id, 'notice', a.id, { text }); this._commit(); return { ok: true }; }
 
   /* ----- 알림 (최근 20개) ----- */
@@ -491,8 +498,68 @@ class DemoBackend {
   async sendFeedback(text) {   // 빨간 우체통: 관리자에게 개선사항·피드백 편지
     const u = this._need(); text = (text || '').trim(); if (text.length < 2) return { ok: false, msg: '두 글자 이상 적어줘' }; if (text.length > 500) return { ok: false, msg: '500자까지 쓸 수 있어' };
     const day = new Date().toDateString(); u.fb = u.fb && u.fb.day === day ? u.fb : { day, n: 0 }; if (u.fb.n >= 10) return { ok: false, msg: '오늘은 편지를 많이 보냈어. 내일 또 보내줘!' }; u.fb.n++;
-    const admins = Object.values(this.db.users).filter(a => a.role === 'admin'); for (const a of admins) this._notify(a.id, 'feedback', u.id, { text }); this._commit(); return { ok: true, admins: admins.length };
+    this.db.letters = this.db.letters || []; this.db.letterSeq = (this.db.letterSeq || 0) + 1; this.db.letters.push({ id: this.db.letterSeq, uid: u.id, body: text, at: new Date().toISOString() });
+    const admins = Object.values(this.db.users).filter(a => a.role === 'admin'); for (const a of admins) this._notify(a.id, 'feedback', u.id, {}); this._commit(); return { ok: true, admins: admins.length };
   }
+  /* ----- 보드게임카페 (체험 모드: 이 브라우저 안에서 심판 · 컴퓨터 고양이가 같이 놀아줌) ----- */
+  _bgDb() {
+    const self = this; this.db.bg = this.db.bg || {};
+    return {
+      async load(id) { const r = self.db.bg[id]; return r ? JSON.parse(JSON.stringify(r)) : null; },
+      async tables() { return Object.entries(self.db.bg).map(([id, r]) => ({ id, lobby: r.lobby })); },
+      async profile(id) { if (String(id).startsWith('bot_')) return { id, nick: BG_BOTS[id] || '컴퓨터', kind: ['gray', 'calico', 'black', 'siamese'][Object.keys(BG_BOTS).indexOf(id) % 4], approved: true }; const u = self.db.users[id]; return u && { id, nick: u.nick, kind: (u.equip && u.equip.char) || 'yellow', approved: true }; },
+      async save(id, d, ver, m) {
+        const cur = (self.db.bg[id] && self.db.bg[id].ver) || 0; if (cur !== ver) return false;
+        if (m.take) { const short = m.take.ids.filter(u => !u.startsWith('bot_') && (self.db.users[u]?.melchi || 0) < m.take.bet); if (short.length) throw new Error('멸치가 모자라: ' + short.map(u => self.db.users[u]?.nick || u).join(', ')); for (const u of m.take.ids) if (self.db.users[u]) self.db.users[u].melchi -= m.take.bet; }
+        for (const [u, n] of Object.entries(m.pay || {})) if (self.db.users[u]) self.db.users[u].melchi += n;
+        self.db.bg[id] = { ...JSON.parse(JSON.stringify(d)), ver: cur + 1 }; self._commit(); return true;
+      },
+    };
+  }
+  async bg(body) {
+    const u = this._need(); const db = this._bgDb();
+    try {
+      if (body.op === 'bots') {   // 컴퓨터 고양이 부르기 (체험 모드 전용)
+        const r = await db.load(body.table); const L = r && r.lobby; if (!L || L.host !== u.id || L.status === 'play') return { ok: false, msg: '방장만 부를 수 있어' };
+        const want = Math.min(L.cap, (({ matgo: 2, gostop: 3 })[L.game]) || L.cap) - L.players.length; if (want <= 0) return { ok: false, msg: '자리가 다 찼어' };
+        const busyBots = new Set(Object.entries(this.db.bg).filter(([id]) => id !== body.table).flatMap(([, r]) => (r.lobby?.players || []).map(p => p.id)));
+        for (const b of Object.keys(BG_BOTS).filter(b => !L.players.some(p => p.id === b) && !busyBots.has(b)).slice(0, want)) await bgHandle(db, b, { op: 'join', table: body.table });
+        body = { op: 'view', table: body.table };
+      }
+      let r = await bgHandle(db, u.id, body);
+      // 사람이 다 떠나고 컴퓨터만 남으면 테이블 비우기
+      if (body.op === 'leave' && this.db.bg[body.table]) { const row = this.db.bg[body.table]; if (row.lobby && row.lobby.players.length && row.lobby.players.every(p => p.id.startsWith('bot_')) && row.lobby.status !== 'play') { row.lobby.players = []; row.lobby.host = null; row.game = null; row.ver++; this._commit(); r = await bgHandle(db, u.id, { op: 'view', table: body.table }); } }
+      this._bgBotLoop(); return { ...r, wallet: u.melchi };
+    } catch (e) { return { ok: false, msg: e.message }; }
+  }
+  _bgBotLoop() {
+    if (this._bgT) return; const db = this._bgDb();
+    this._bgT = setInterval(async () => {
+      let any = false;
+      for (const [tid, row] of Object.entries(this.db.bg || {})) {
+        const st = row.game; const L = row.lobby; if (!st || st.over || !L || L.status !== 'play') continue; any = true;
+        for (const b of L.players.map(p => p.id).filter(x => x.startsWith('bot_'))) await bgHandle(db, b, { op: 'beat', table: tid }).catch(() => { });
+        const now = Date.now(), turn = turnUid(st);
+        try {
+          if (st.game === 'bell') {
+            const five = bellSums(st).includes(5);
+            if (five) { st._seen = st._seen || now; if (now - st._seen > 1400 + Math.random() * 1600) { const bots = L.players.map(p => p.id).filter(x => x.startsWith('bot_') && st.alive[x]); if (bots.length) await bgHandle(db, bots[Math.floor(Math.random() * bots.length)], { op: 'act', table: tid, a: { t: 'bell' } }); } this.db.bg[tid].game._seen = st._seen; continue; }
+            if (turn && turn.startsWith('bot_') && Math.random() < 0.55) await bgHandle(db, turn, { op: 'act', table: tid, a: { t: 'flip' } });
+            continue;
+          }
+          if (!turn || !turn.startsWith('bot_') || Math.random() < 0.4) continue;
+          let a;
+          if (st.game === 'onecard') { const h = st.hands[turn], c = h.find(x => ocCanPlay(st, x)); if (c) { const cnt = {}; for (const x of h) if (ocSuit(x)) cnt[ocSuit(x)] = (cnt[ocSuit(x)] || 0) + 1; a = { t: 'play', card: c, suit: Object.entries(cnt).sort((p, q) => q[1] - p[1])[0]?.[0] || 'S' }; } else a = { t: 'draw' }; }
+          else if (st.phase === 'gostop') a = { t: Math.random() < 0.7 ? 'stop' : 'go' };
+          else { const h = st.hands[turn], months = new Set(st.floor.map(hwMonth)); a = { t: 'play', card: h.find(c => months.has(hwMonth(c))) ?? h[0] }; }
+          await bgHandle(db, turn, { op: 'act', table: tid, a });
+        } catch (e) { }
+      }
+      if (!any) { clearInterval(this._bgT); this._bgT = null; }
+    }, 700);
+  }
+  async adminLetters() { const u = this._need(); if (u.role !== 'admin') return { ok: false, msg: '관리자만' }; return { ok: true, letters: (this.db.letters || []).slice().reverse().map(l => ({ id: l.id, body: l.body, at: l.at, nick: this.db.users[l.uid]?.nick || '(탈퇴한 친구)', login: l.uid, kind: this.db.users[l.uid]?.equip?.char || 'yellow' })) }; }
+  async adminDeleteLetter(id) { const u = this._need(); if (u.role !== 'admin') return { ok: false, msg: '관리자만' }; this.db.letters = (this.db.letters || []).filter(l => l.id !== id); this._commit(); return { ok: true }; }
   async donateTry() { const u = this._need(); for (const a of Object.values(this.db.users)) if (a.role === 'admin') this._notify(a.id, 'donate', u.id, {}); this._commit(); return { ok: true }; }
   listenNotifs(cb) { this._notifCbs = [...(this._notifCbs || []), cb]; return () => { this._notifCbs = (this._notifCbs || []).filter(f => f !== cb); }; }
 

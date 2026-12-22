@@ -97,6 +97,7 @@ const SKY_KEYS = [ // [시각, 위쪽 색, 아래쪽 색, 구름 색, 구름 투
   [17.4, '#6f8fd8', '#ffc58a', '#fff0dc', 0.88], [18.4, '#5a4f9a', '#ff8a5c', '#ffc2a0', 0.85],
   [19.3, '#26285e', '#8a5a8a', '#9a7aa8', 0.6], [20.2, '#0e1638', '#2a3264', '#5a6690', 0.4], [24, '#0b1433', '#23305e', '#5a6690', 0.35]];
 const hx = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const grayC = (c, amt, bright = 0.85) => { const v = c.startsWith('#') ? hx(c) : c.match(/\d+/g).map(Number); const L = (v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11) * bright; return `rgb(${v.map(q => Math.round(Math.min(255, q + (L - q) * amt))).join(',')})`; };
 const lerpC = (a, b, k) => { const A = hx(a), B = hx(b); return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * k)).join(',')})`; };
 let SKY = null;
 // 파노라마 하늘 캔버스: 가로 = 방위 120°(반복), 세로 = 고도 -20°(아래) ~ +69°(위). 지평선은 y=297.
@@ -114,7 +115,7 @@ function skyState() {
       q.beginPath(); q.ellipse(gx, y0, 64 * k, 26 * k, 0, 0, 7); q.ellipse(gx + 34 * k, y0 - 14 * k, 44 * k, 28 * k, 0, 0, 7); q.ellipse(gx - 36 * k, y0 + 2 * k, 40 * k, 20 * k, 0, 0, 7); q.fill(); } }
   const skyTex = new THREE.CanvasTexture(c); skyTex.wrapS = THREE.RepeatWrapping; skyTex.colorSpace = THREE.NoColorSpace;
   const cloudTex = new THREE.CanvasTexture(cc); cloudTex.wrapS = THREE.RepeatWrapping; cloudTex.colorSpace = THREE.NoColorSpace;
-  SKY = { c, tex: [skyTex], stars, clouds, sea, acc: 1, hour: null, U: { uSky: { value: skyTex }, uCloud: { value: cloudTex }, uT: { value: 0 }, uCC: { value: new THREE.Color(1, 1, 1) }, uCA: { value: 0.9 } } };
+  SKY = { c, tex: [skyTex], stars, clouds, sea, acc: 1, hour: null, wx: 'clear', U: { uSky: { value: skyTex }, uCloud: { value: cloudTex }, uT: { value: 0 }, uClock: { value: 0 }, uWx: { value: 0 }, uCC: { value: new THREE.Color(1, 1, 1) }, uCA: { value: 0.9 } } };
   return SKY;
 }
 function puff(x, cx, cy, s) { x.beginPath(); x.ellipse(cx, cy, 34 * s, 15 * s, 0, 0, 7); x.ellipse(cx + 30 * s, cy - 10 * s, 30 * s, 19 * s, 0, 0, 7); x.ellipse(cx + 58 * s, cy, 28 * s, 13 * s, 0, 0, 7); x.fill(); }
@@ -123,31 +124,38 @@ function drawSky(S, dt) {
   const now = new Date(); const H = S.hour != null ? S.hour : now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
   let i = 0; while (i < SKY_KEYS.length - 2 && SKY_KEYS[i + 1][0] <= H) i++;
   const A = SKY_KEYS[i], B = SKY_KEYS[i + 1], k = Math.min(1, Math.max(0, (H - A[0]) / (B[0] - A[0])));
-  const top = lerpC(A[1], B[1], k), low = lerpC(A[2], B[2], k), cc = lerpC(A[3], B[3], k), ca = A[4] + (B[4] - A[4]) * k;
+  let top = lerpC(A[1], B[1], k), low = lerpC(A[2], B[2], k), cc = lerpC(A[3], B[3], k), ca = A[4] + (B[4] - A[4]) * k;
+  // 흐림·비·눈: 하늘을 회색빛으로, 구름을 두껍게, 해·달·별은 가림
+  const ov = S.wx === 'clear' ? 0 : S.wx === 'cloudy' ? 0.62 : S.wx === 'rain' ? 0.8 : 0.7;
+  if (ov) { top = grayC(top, ov, S.wx === 'snow' ? 1.05 : 0.8); low = grayC(low, ov, S.wx === 'snow' ? 1.1 : 0.88); cc = grayC(cc, ov * 0.9, S.wx === 'rain' ? 0.72 : 0.9); ca = Math.min(1, ca + 0.25); }
   const g = x.createLinearGradient(0, 0, 0, HOR); g.addColorStop(0, top); g.addColorStop(1, low); x.fillStyle = g; x.fillRect(0, 0, w, HOR + 1);
   const night = H < 5.4 || H > 19.6 ? 1 : H < 6.4 ? (6.4 - H) : H > 18.8 ? (H - 18.8) / 0.8 : 0;
-  if (night > 0) for (const [sx, sy, r, ph] of S.stars) { x.fillStyle = `rgba(255,255,240,${Math.min(1, night) * (0.5 + 0.5 * Math.sin(performance.now() / 600 + ph))})`; x.beginPath(); x.arc(sx, sy, r, 0, 7); x.fill(); }
+  if (night > 0 && ov < 0.5) for (const [sx, sy, r, ph] of S.stars) { x.fillStyle = `rgba(255,255,240,${Math.min(1, night) * (0.5 + 0.5 * Math.sin(performance.now() / 600 + ph))})`; x.beginPath(); x.arc(sx, sy, r, 0, 7); x.fill(); }
   // 해·달: 방위 따라 지나가며 고도가 바뀜
   const arc = p => [60 + p * 392, HOR - 20 - Math.sin(p * Math.PI) * 190];
+  if (ov > 0.5) x.globalAlpha = 0.06;
   if (H > 5.5 && H < 19.2) { const [px, py] = arc((H - 5.5) / 13.7); const sg = x.createRadialGradient(px, py, 6, px, py, 70); sg.addColorStop(0, 'rgba(255,240,180,.9)'); sg.addColorStop(1, 'rgba(255,220,150,0)'); x.fillStyle = sg; x.fillRect(px - 70, py - 70, 140, 140); x.fillStyle = H > 17 || H < 7.2 ? '#ffb36b' : '#fff3b0'; x.beginPath(); x.arc(px, py, 16, 0, 7); x.fill(); }
   const mh = H >= 18 ? H - 18 : H + 6; if (mh < 13) { const [mx, my] = arc(mh / 13); x.fillStyle = 'rgba(255,250,220,.22)'; x.beginPath(); x.arc(mx, my, 24, 0, 7); x.fill(); const mc = S.moonC || (S.moonC = document.createElement('canvas')); mc.width = mc.height = 32; const m2 = mc.getContext('2d');
     m2.fillStyle = '#fff6d6'; m2.beginPath(); m2.arc(16, 16, 13, 0, 7); m2.fill(); m2.globalCompositeOperation = 'destination-out'; m2.beginPath(); m2.arc(22, 12, 11, 0, 7); m2.fill(); m2.globalCompositeOperation = 'source-over';
-    x.globalAlpha = Math.max(0.35, Math.min(1, night + 0.3)); x.drawImage(mc, mx - 16, my - 16); x.globalAlpha = 1; }
+    x.globalAlpha = ov > 0.5 ? 0.05 : Math.max(0.35, Math.min(1, night + 0.3)); x.drawImage(mc, mx - 16, my - 16); x.globalAlpha = 1; }
+  x.globalAlpha = 1;
   // 먼 구름 (지평선 가까울수록 작고 납작)
   for (const cl of S.clouds) { cl.x += cl.v * dt; if (cl.x > w + 40) cl.x -= w + 120;
-    x.globalAlpha = ca * 0.9; x.fillStyle = cc; for (const dx of [0, -w]) puff(x, cl.x + dx, cl.y, cl.s); }
+    x.globalAlpha = ca * 0.9; x.fillStyle = cc; for (const dx of [0, -w]) puff(x, cl.x + dx, cl.y, cl.s); if (ov) for (const dx of [0, -w]) puff(x, cl.x + dx + 40, cl.y - 50, cl.s * 1.6); }
   x.globalAlpha = 1;
   // 지평선 아래: 높은 층에서 내려다본 구름바다와 옅은 안개
-  const hz = x.createLinearGradient(0, HOR - 30, 0, h); hz.addColorStop(0, low); hz.addColorStop(0.25, lerpC(A[2], A[3], 0.5)); hz.addColorStop(1, lerpC(A[1], B[1], k)); x.fillStyle = hz; x.fillRect(0, HOR - 1, w, h - HOR + 1);
+  const hz = x.createLinearGradient(0, HOR - 30, 0, h); const gz = c => ov ? grayC(c, ov, S.wx === 'snow' ? 1.0 : 0.8) : c; hz.addColorStop(0, low); hz.addColorStop(0.25, gz(lerpC(A[2], A[3], 0.5))); hz.addColorStop(1, gz(lerpC(A[1], B[1], k))); x.fillStyle = hz; x.fillRect(0, HOR - 1, w, h - HOR + 1);
   const fog = x.createLinearGradient(0, HOR - 40, 0, HOR + 8); fog.addColorStop(0, 'rgba(255,255,255,0)'); fog.addColorStop(1, `rgba(255,255,255,${0.12 * (1 - Math.min(1, night))})`); x.fillStyle = fog; x.fillRect(0, HOR - 40, w, 48);
   x.fillStyle = cc; x.globalAlpha = ca * 0.85; for (const p of S.sea) for (const dx of [0, -w, w]) puff(x, p.x + dx, p.y, p.s * (0.6 + (p.y - HOR) / 90)); x.globalAlpha = 1;
-  S.U.uCC.value.set(cc); S.U.uCA.value = ca * 0.6; S.U.uT.value += dt;
+  { const bc = gz(lerpC(A[1], B[1], k)); const bt = x.createLinearGradient(0, h - 40, 0, h - 8); bt.addColorStop(0, 'rgba(0,0,0,0)'); bt.addColorStop(1, bc); x.fillStyle = bt; x.fillRect(0, h - 40, w, 32); x.fillStyle = bc; x.fillRect(0, h - 8, w, 8); }   // 맨 아래 줄은 한 가지 색 (아래를 볼 때 세로 줄무늬가 안 생기게)
+  S.U.uCC.value.set(cc); S.U.uCA.value = ca * (ov ? 0.9 : 0.6); S.U.uWx.value = S.wx === 'rain' ? 1 : S.wx === 'snow' ? 2 : 0; S.ov = ov; S.H = H; S.U.uT.value += dt;
   for (const tx of S.tex) tx.needsUpdate = true;
   return night;
 }
 const SKY_V = `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const SKY_F = `
-  varying vec3 vW; uniform sampler2D uSky, uCloud; uniform float uT, uCA; uniform vec3 uCC, uOut, uTan;
+  varying vec3 vW; uniform sampler2D uSky, uCloud; uniform float uT, uCA, uClock, uWx; uniform vec3 uCC, uOut, uTan;
+  float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   void main(){
     vec3 d = normalize(vW - cameraPosition);
     float az = atan(d.x, -d.z), el = asin(clamp(d.y, -1.0, 1.0));
@@ -159,6 +167,21 @@ const SKY_F = `
       vec2 uv = vec2(dot(p, uTan) / 16.0 + uT * 0.004, (p.y + 1.5) / 9.0);
       if (uv.y > 0.0 && uv.y < 1.0) { float a = texture2D(uCloud, uv).a * uCA; c = mix(c, uCC, a); }
     }
+    // 비: 비스듬히 떨어지는 빗줄기 두 겹 / 눈: 살랑살랑 내려오는 눈송이 두 겹
+    if (uWx > 0.5 && uWx < 1.5) {
+      for (int i = 0; i < 2; i++) { float fi = float(i);
+        vec2 q = vec2(az * (70.0 + fi * 50.0) + el * 6.0, el * (7.0 + fi * 3.0) + uClock * (2.6 + fi * 0.9));
+        vec2 id = floor(q), f = fract(q); float x0 = 0.15 + 0.7 * hs(id + fi * 7.0);
+        float a = (1.0 - smoothstep(0.0, 0.05, abs(f.x - x0))) * step(0.45, hs(id + 3.1)) * smoothstep(0.0, 0.5, f.y) * (1.0 - smoothstep(0.55, 0.62, f.y));
+        c = mix(c, vec3(0.86, 0.9, 0.98), a * (0.65 - fi * 0.2)); }
+    } else if (uWx > 1.5) {
+      for (int i = 0; i < 2; i++) { float fi = float(i);
+        vec2 q = vec2(az * (26.0 + fi * 18.0), el * (26.0 + fi * 18.0) + uClock * (0.55 + fi * 0.3));
+        vec2 id = floor(q), f = fract(q);
+        vec2 c0 = vec2(0.25 + 0.5 * hs(id) + 0.18 * sin(uClock * 1.3 + hs(id + 5.0) * 6.28), 0.25 + 0.5 * hs(id + 1.7));
+        float a = (1.0 - smoothstep(0.06 - fi * 0.02, 0.12 - fi * 0.03, length(f - c0))) * step(0.5, hs(id + 2.3));
+        c = mix(c, vec3(1.0), a * 0.9); }
+    }
     // 유리에 비친 은은한 빛
     c += vec3(0.05) * smoothstep(0.6, 1.0, abs(dot(d, uTan)));
     gl_FragColor = vec4(c, 1.0);
@@ -169,8 +192,12 @@ export function skyMaterial(ry = 0) {
   const out = new THREE.Vector3(-Math.sin(ry), 0, -Math.cos(ry)), tan = new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry));
   return new THREE.ShaderMaterial({ vertexShader: SKY_V, fragmentShader: SKY_F, uniforms: { ...S.U, uOut: { value: out }, uTan: { value: tan } } });
 }
-export function tickSky(dt) { const S = SKY; if (!S) return 0; S.acc += dt; if (S.acc < 0.12) return S.night || 0; S.night = drawSky(S, S.acc); S.acc = 0; return S.night; }
+export function tickSky(dt) { const S = SKY; if (!S) return 0; S.U.uClock.value += dt; S.acc += dt; if (S.acc < 0.12) return S.night || 0; S.night = drawSky(S, S.acc); S.acc = 0; return S.night; }
 export function setSkyHour(h) { skyState().hour = h; }   // 테스트용
+// 창밖 시간·날씨 정하기: hour = null(현실) 또는 숫자, wx = clear|cloudy|rain|snow
+export function setSkyEnv(hour, wx) { const S = skyState(); S.hour = hour; S.wx = wx || 'clear'; S.acc = 1; }
+// 조명용: 지금 하늘이 얼마나 흐린지(0~0.8)
+export function skyOvercast() { return SKY ? SKY.ov || 0 : 0; }
 
 // 칠판 메뉴판
 const menuBoard = (title, items, accent) => TM('menu' + title, 512, 640, (x, w, h) => {
@@ -390,7 +417,8 @@ function mkf(...a) { const m = mk(...a); m.userData.float = m.position.y; return
 // 음료를 마신 만큼 내용물 높이를 줄임 (f: 1=가득, 0=빈 컵)
 export function setDrinkLevel(g, f) {
   const L = g.userData.liq; if (!L) return; f = Math.max(0.04, Math.min(1, f));
-  g.traverse(o => { if (o.userData.liq) { o.scale.y = f; o.position.y = L.b0 + L.lh * f / 2; }
+  // 컵(그룹 전체)은 그대로, 안의 음료만 줄어듦
+  g.traverse(o => { if (o === g) return; if (o.userData.liq) { o.scale.y = f; o.position.y = L.b0 + L.lh * f / 2; }
     else if (o.userData.float != null) { const top = L.b0 + L.lh; o.position.y = o.userData.float - (top - (L.b0 + L.lh * f)); o.visible = o.position.y > L.b0 - 0.005; } });
 }
 function mk(geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, s = null) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); if (s) m.scale.set(...s); return m; }
@@ -584,9 +612,9 @@ function pendant(scene, K, x, H, z, drop, shade) {
   K.cyl(0.08, 0.26, 0.24, shade, x, H - drop - 0.1, z, 16);
   const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff3c9' })); bulb.position.set(x, H - drop - 0.2, z); scene.add(bulb);
 }
-function clock(K, scene, x, y, z, ry) {
-  K.cyl(0.36, 0.36, 0.06, '#2b2b30', x, y, z, 24, Math.PI / 2, ry === 0 ? 0 : Math.PI / 2);
-  const face = new THREE.Mesh(new THREE.CircleGeometry(0.32, 24), new THREE.MeshLambertMaterial({ map: canvasTex('clock', 128, 128, (c, w, h) => { c.fillStyle = '#fffaf0'; c.fillRect(0, 0, w, h); c.strokeStyle = '#2b2b30'; c.lineWidth = 4; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; c.beginPath(); c.moveTo(64 + Math.cos(a) * 50, 64 + Math.sin(a) * 50); c.lineTo(64 + Math.cos(a) * 58, 64 + Math.sin(a) * 58); c.stroke(); } c.lineWidth = 6; c.beginPath(); c.moveTo(64, 64); c.lineTo(64, 28); c.stroke(); c.lineWidth = 4; c.beginPath(); c.moveTo(64, 64); c.lineTo(94, 72); c.stroke(); }) }));
+function clock(K, scene, x, y, z, ry, k = 1) {
+  K.cyl(0.36 * k, 0.36 * k, 0.06, '#2b2b30', x, y, z, 24, Math.PI / 2, ry === 0 ? 0 : Math.PI / 2);
+  const face = new THREE.Mesh(new THREE.CircleGeometry(0.32 * k, 24), new THREE.MeshLambertMaterial({ map: canvasTex('clock', 128, 128, (c, w, h) => { c.fillStyle = '#fffaf0'; c.fillRect(0, 0, w, h); c.strokeStyle = '#2b2b30'; c.lineWidth = 4; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; c.beginPath(); c.moveTo(64 + Math.cos(a) * 50, 64 + Math.sin(a) * 50); c.lineTo(64 + Math.cos(a) * 58, 64 + Math.sin(a) * 58); c.stroke(); } c.lineWidth = 6; c.beginPath(); c.moveTo(64, 64); c.lineTo(64, 28); c.stroke(); c.lineWidth = 4; c.beginPath(); c.moveTo(64, 64); c.lineTo(94, 72); c.stroke(); }) }));
   face.position.set(x + Math.sin(ry) * 0.035, y, z + Math.cos(ry) * 0.035); face.rotation.y = ry; scene.add(face);
 }
 let _lights = [];
@@ -860,10 +888,105 @@ export function buildStudyCafe(scene, mySeatNum, seatNames = {}) {
   obs.push({ x0: -10, x1: -9.4, z0: -1.4, z1: 1.4 });
   tallPlant(K, -9.2, -6.6); tallPlant(K, 4.75, -7.2); plantPot(K, -9.3, 3.0, 1); plantPot(K, 9.2, 6.6, 1);
   obs.push({ x: -9.2, z: -6.6, r: 0.4 }, { x: 4.75, z: -7.2, r: 0.4 }, { x: -9.3, z: 3.0, r: 0.35 }, { x: 9.2, z: 6.6, r: 0.35 });
-  clock(K, scene, 0, 3.0, -D / 2 + 0.06, 0);
+  clock(K, scene, -3, 1.85, -D / 2 + 0.06, 0, 1.45);   // 창문 사이, 눈높이 가까이 크게 (잘 보이게)
   K.done();
   addLights(scene, '#f4f7ff', [[-4, 3.0, -3], [3, 3.0, -3], [-4, 3.0, 2.5], [3, 3.0, 2.5], [8, 3, 5]]);
   const machines = machineSpots(obs, [{ id: 'r_pen', x: -9.55, z: 3.95, ry: Math.PI / 2 }, { id: 'r_book', x: -9.55, z: 4.8, ry: Math.PI / 2 }, { id: 'r_ear', x: -9.55, z: 5.65, ry: Math.PI / 2 }]);
   return { machines, seats, nav: makeNav([-W / 2 + 0.5, W / 2 - 0.5, -D / 2 + 0.5, D / 2 - 0.5], obs), bounds: [-W / 2 + 0.6, W / 2 - 0.6, -D / 2 + 0.7, D / 2 - 0.6], spawn: [5.0, 3.9],
     box: { x0: -W / 2 + 0.3, x1: W / 2 - 0.3, y0: 0.8, y1: H - 0.3, z0: -D / 2 + 0.3, z1: D / 2 - 0.25 }, cam: [1.5, 3.85, 7.6], camTarget: [-0.6, 0.0, -2.0], bg: '#2f3542' };
+}
+
+/* =========================================================
+   보드게임카페 냥냥: 14 × 10 m (상점가 가게의 두 배) — 실제 보드게임카페 참고
+   벽 가득 게임 상자 선반 · 카운터(대여·간식) · 2인석 2개 · 4인석 4개 · 대기 소파 · 게임 규칙 칠판
+   ========================================================= */
+// 게임 상자 선반 앞면 (가로로 눕힌 상자 · 세운 상자 섞어서)
+const gameShelf = (seed, rx = 1) => TM('gshelf' + seed, 512, 512, (x, w, h) => {
+  const cols = ['#e8473c', '#3a6ad8', '#ffd25a', '#3fae6a', '#a06ad8', '#ff8fae', '#2a3a6a', '#ff9a3a', '#6ac8d8', '#f2efe6', '#8a5a3a', '#1f4d3a'];
+  x.fillStyle = '#6b4a2e'; x.fillRect(0, 0, w, h);
+  const rows = 4, rh = h / rows; let k = seed * 7;
+  for (let r = 0; r < rows; r++) {
+    x.fillStyle = '#4a3220'; x.fillRect(0, r * rh + rh - 10, w, 10);
+    let cx = 6;
+    while (cx < w - 10) {
+      const lay = (k * 13 + r) % 5 < 3, c = cols[k++ % cols.length];
+      if (lay) { // 눕힌 상자 몇 개 쌓기
+        const bw = 70 + (k * 17) % 40; let y = r * rh + rh - 10;
+        for (let s = 0; s < 3; s++) { const bh = 18 + (k * 7 + s) % 10; y -= bh; x.fillStyle = cols[(k + s * 5) % cols.length]; x.fillRect(cx, y, bw, bh - 2); x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(cx + 6, y + 5, bw * 0.4, 3); }
+        cx += bw + 6;
+      } else { // 세운 상자 (책처럼 꽂힘)
+        const bw = 30 + (k * 11) % 26, bh = rh * (0.62 + ((k * 7) % 4) * 0.08);
+        x.fillStyle = c; x.fillRect(cx, r * rh + rh - 10 - bh, bw, bh);
+        x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(cx + 3, r * rh + rh - 10 - bh + 8, bw - 6, 4); x.fillRect(cx + 3, r * rh + rh - 22, bw - 6, 3);
+        cx += bw + 2;
+      }
+    }
+  }
+}, { rx, ry: 1 });
+// 바닥 체크무늬 타일 (보드게임판 느낌)
+const checkFloor = () => TM('bgfloor', 256, 256, (x, w, h) => {
+  const n = 4, c = w / n;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { x.fillStyle = (i + j) % 2 ? '#e9dcc4' : '#f6eedd'; x.fillRect(i * c, j * c, c, c); }
+  x.strokeStyle = 'rgba(120,90,60,.15)'; x.lineWidth = 2; for (let i = 0; i <= n; i++) { x.beginPath(); x.moveTo(i * c, 0); x.lineTo(i * c, h); x.stroke(); x.beginPath(); x.moveTo(0, i * c); x.lineTo(w, i * c); x.stroke(); }
+}, { rx: 7, ry: 5 });
+// 테이블 위 표지판(게임 이름·인원) — 화면에서 내용 바꿈
+export function boardTableSign(text, sub, color = '#2a3a6a') {
+  const c = document.createElement('canvas'); c.width = 320; c.height = 120; const x = c.getContext('2d');
+  x.fillStyle = 'rgba(255,255,255,.96)'; x.beginPath(); x.roundRect(4, 4, 312, 112, 26); x.fill(); x.lineWidth = 6; x.strokeStyle = color; x.stroke();
+  x.fillStyle = color; x.font = '900 44px Pretendard, "Apple SD Gothic Neo", sans-serif'; x.textAlign = 'center'; x.fillText(text, 160, 56);
+  x.fillStyle = '#6b5a4a'; x.font = '700 30px Pretendard, "Apple SD Gothic Neo", sans-serif'; x.fillText(sub, 160, 96);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+export function buildBoardCafe(scene) {
+  const W = 14, D = 10, H = 3.6, K = kit(scene);
+  shell(scene, K, { W, D, H, floor: checkFloor(), wall: panel('#2a3a6a', 7), wallUpper: M('#fbf4e6'), wainscot: 0.9, ceil: '#f3ead8', base: '#2a3a6a' });
+  const obs = [], seats = [], tables = [];
+  // 뒷벽: 게임 상자 선반 두 칸 (천장까지)
+  for (const [x0, w, seed] of [[-6.85, 5.6, 1], [-0.95, 4.6, 2]]) {
+    const cx = x0 + w / 2; K.box(w, 2.6, 0.5, '#5a3a22', cx, 1.3, -D / 2 + 0.27);
+    plane(scene, w - 0.1, 2.5, gameShelf(seed, Math.round(w / 2.2)), cx, 1.3, -D / 2 + 0.53, 0, 0);
+    obs.push({ x0: x0, x1: x0 + w, z0: -D / 2, z1: -D / 2 + 0.6 });
+  }
+  // 왼쪽 벽: 선반 + 규칙 칠판
+  K.box(0.5, 2.4, 3.4, '#5a3a22', -W / 2 + 0.27, 1.2, -1.6); plane(scene, 3.3, 2.3, gameShelf(3, 2), -W / 2 + 0.53, 1.2, -1.6, 0, Math.PI / 2);
+  obs.push({ x0: -W / 2, x1: -W / 2 + 0.6, z0: -3.3, z1: 0.1 });
+  plane(scene, 2.2, 1.3, signTex('오늘의 게임 · 원카드 · 종치기 · 맞고 · 고스톱', '#2f4a3a', '#ffffff', 1024, 256, 46), -W / 2 + 0.03, 2.0, 2.6, 0, Math.PI / 2);
+  K.box(0.06, 1.42, 2.32, '#8a5a3a', -W / 2 + 0.02, 2.0, 2.6);
+  // 카운터 (오른쪽 뒤): 대여 · 간식 · 계산대
+  K.box(2.6, 1.0, 0.7, '#2a3a6a', 5.3, 0.5, -3.0); K.box(2.7, 0.06, 0.8, '#f2d7a6', 5.3, 1.03, -3.0);
+  K.box(0.7, 1.0, 1.6, '#2a3a6a', 6.3, 0.5, -4.1); K.box(0.8, 0.06, 1.7, '#f2d7a6', 6.3, 1.03, -4.1);
+  K.box(0.36, 0.26, 0.3, '#2b2b30', 4.6, 1.19, -3.05, 0.3); K.box(0.32, 0.18, 0.02, '#9ad0ff', 4.62, 1.28, -2.92, 0.3);
+  for (let i = 0; i < 4; i++) K.cyl(0.11, 0.11, 0.2, ['#ffd25a', '#ff8fae', '#9ad0ff', '#a6e3c4'][i], 5.2 + i * 0.32, 1.16, -3.0, 12);   // 간식 통
+  plane(scene, 2.4, 0.55, signTex('보드게임 대여 · 간식', '#2a3a6a', '#ffd25a', 768, 160, 64), 5.3, 2.4, -D / 2 + 0.03, 0, 0);
+  obs.push({ x0: 3.95, x1: 6.7, z0: -3.4, z1: -2.6 }, { x0: 5.9, x1: W / 2, z0: -D / 2, z1: -2.6 });
+  // 오른쪽 벽: 창문 두 개 + 대기 소파
+  for (const z of [-0.6, 2.6]) windowOn(scene, K, { x: W / 2 - 0.02, z, y: 1.0, w: 2.2, h: 1.8, ry: -Math.PI / 2, frame: '#2a3a6a' });
+  K.box(0.8, 0.42, 2.6, '#ff9a6a', 6.45, 0.21, 2.6); K.box(0.25, 0.75, 2.6, '#ff9a6a', 6.85, 0.6, 2.6); for (const z of [1.5, 3.7]) K.box(0.8, 0.6, 0.22, '#ff9a6a', 6.45, 0.3, z);
+  obs.push({ x0: 5.95, x1: W / 2, z0: 1.2, z1: 4.0 });
+  for (const z of [2.0, 3.1]) seats.push(restSeat('sofa' + z, 6.3, z, -Math.PI / 2, 0.42));
+  // 앞벽: 입구 · 간판
+  plane(scene, 3.2, 0.62, signTex('보드게임카페 냥냥', '#ffd25a', '#2a3a6a', 768, 150, 78), 0, 2.7, D / 2 - 0.03, 0, Math.PI);
+  K.box(1.3, 2.2, 0.08, '#2a3a6a', 0, 1.1, D / 2 - 0.04); K.box(1.1, 2.0, 0.02, '#cfe8ff', 0, 1.05, D / 2 - 0.09);
+  // 테이블: b1·b2 = 2인석(왼쪽), b3~b6 = 4인석(가운데)
+  const T = [{ id: 'b1', x: -4.6, z: 3.3, cap: 2 }, { id: 'b2', x: -4.6, z: 0.8, cap: 2 },
+    { id: 'b3', x: -1.7, z: 2.6, cap: 4 }, { id: 'b4', x: 2.0, z: 2.6, cap: 4 }, { id: 'b5', x: -1.7, z: -1.6, cap: 4 }, { id: 'b6', x: 2.0, z: -1.6, cap: 4 }];
+  const felt = ['#3f7d4e', '#2f5d8a', '#3f7d4e', '#8a3a48', '#2f5d8a', '#8a3a48'];
+  T.forEach((t, ti) => {
+    const sz = t.cap === 2 ? [1.1, 0.95] : [1.2, 1.2];
+    K.box(sz[0], 0.06, sz[1], '#8a5a3a', t.x, DESK_Y - 0.03, t.z); K.box(sz[0] - 0.14, 0.012, sz[1] - 0.14, felt[ti], t.x, DESK_Y + 0.006, t.z);   // 상판 + 펠트
+    K.cyl(0.06, 0.08, DESK_Y - 0.06, '#5a3a22', t.x, (DESK_Y - 0.06) / 2, t.z, 10); K.cyl(0.32, 0.36, 0.04, '#5a3a22', t.x, 0.02, t.z, 18);
+    K.shadow(t.x, t.z, sz[0] + 0.6, sz[1] + 0.6, 0.011, 0.2);
+    obs.push({ x0: t.x - sz[0] / 2, x1: t.x + sz[0] / 2, z0: t.z - sz[1] / 2, z1: t.z + sz[1] / 2 });
+    const spots = t.cap === 2 ? [[-0.95, 0, Math.PI / 2], [0.95, 0, -Math.PI / 2]] : [[0, 0.92, Math.PI], [-0.92, 0, Math.PI / 2], [0, -0.92, 0], [0.92, 0, -Math.PI / 2]];
+    spots.forEach(([dx, dz, yaw], i) => { chair(K, t.x + dx, t.z + dz, yaw, ['#ffd25a', '#9ad0ff', '#ff8fae', '#a6e3c4'][i]); seats.push(seatAt(`${t.id}-${i}`, t.x + dx, t.z + dz, yaw, { props: false, bg: t.id, bgIdx: i })); });
+    tables.push({ ...t, top: DESK_Y + 0.02 });
+  });
+  // 화분 · 조명
+  tallPlant(K, -6.4, 4.4); plantPot(K, 6.4, -1.9, 1); plantPot(K, -3.5, 4.5, 0.9);
+  obs.push({ x: -6.4, z: 4.4, r: 0.4 }, { x: 6.4, z: -1.9, r: 0.35 }, { x: -3.5, z: 4.5, r: 0.3 });
+  for (const t of T) pendant(scene, K, t.x, H, t.z, 1.25, ['#ffd25a', '#9ad0ff', '#ff8fae', '#a6e3c4', '#ffb070', '#c9a6ff'][T.indexOf(t)]);
+  K.done();
+  addLights(scene, '#fff1dc', [[-5, 3.0, 2], [-1.7, 3.0, 2.6], [2.0, 3.0, 2.6], [-1.7, 3.0, -1.6], [2.0, 3.0, -1.6], [5.5, 3.0, -2]]);
+  return { machines: [], seats, tables, nav: makeNav([-W / 2 + 0.4, W / 2 - 0.4, -D / 2 + 0.4, D / 2 - 0.4], obs), bounds: [-W / 2 + 0.5, W / 2 - 0.5, -D / 2 + 0.7, D / 2 - 0.5], spawn: [0.15, 0.5],
+    box: { x0: -W / 2 + 0.3, x1: W / 2 - 0.3, y0: 0.8, y1: H - 0.3, z0: -D / 2 + 0.3, z1: D / 2 - 0.25 }, cam: [1.2, 4.6, 8.4], camTarget: [0, 0.3, 1.4], bg: '#f3ead8' };
 }

@@ -3,7 +3,7 @@ import { getApi } from './backend.js';
 import { h, toast, modal, confirmBox, fmtTime, wallet, updateWallet, topbar, rarityBadge, avatarImg, pfpImage, itemThumb, miniStage , maxInput } from './ui.js';
 import { preloadCats, CAT_KINDS, CAT_ORDER, Cat } from './cat3d.js';
 import { ALL_ITEMS, MACHINES, TEN_PULL_MULT, RARITY, ROOM_TYPES, VISIBILITY, TYPE_LABEL, CHARACTERS, LINES, wa } from './data.js';
-import { enterRoom, compressPhoto } from './rooms.js';
+import { enterRoom, compressPhoto, envPicker } from './rooms.js';
 import { enterStreet } from './street.js';
 import { ITEM, SLOT_OF, CAT_CHANGE_GOLD } from './catalog.js';
 import { homeBgUrl } from './homebg.js';
@@ -14,6 +14,7 @@ import { notifsScreen } from './notifs.js';
 import { infoModal, donateModal, betaModal, pushModal } from './homeextra.js';
 import { refreshPush, pushState, isStandalone } from './push.js';
 import { setAppIcon } from './appicon.js';
+import { keepAwake } from './wakelock.js';
 
 const app = document.getElementById('app');
 let api, me, cleanup = null, prevSeen = null;
@@ -55,6 +56,7 @@ async function route() {
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', route);
+keepAwake();   // 가만히 켜 둬도 화면이 꺼지지 않게
 // 접속 중 표시: 화면이 바뀔 때 + 45초마다 '지금 어디 있는지' 서버에 알림 (관리자만 위치를 볼 수 있음)
 const SCREEN_NAME = { home: '홈', rooms: '공부방 목록', newroom: '방 만들기', shop: '상점가', storage: '보관함', profile: '내 프로필', friends: '친구', friend: '친구 프로필', stats: '통계', notifs: '알림', admin: '관리자 화면', starter: '고양이 고르기' };
 function sendPresence() {
@@ -638,8 +640,8 @@ async function roomsScreen() {
     list.innerHTML = '';
     list.append(h('button', { class: 'room-card studycafe', onclick: () => location.hash = '#/room/studycafe' },
       h('div', { class: 'ric' }, ic('study', 38)), h('div', { class: 'grow' }, h('b', {}, '스터디카페'), h('div', { class: 'muted' }, `혼공 광장 · 내 자리 ${me.seat || '-'}번`)), h('span', {}, '›')));
-    if (!rooms.length) list.append(h('div', { class: 'empty' }, '열린 방이 없어. 첫 방을 만들어봐!'));
-    rooms.forEach(r => list.append(h('button', { class: 'room-card', onclick: () => joinRoom(r) },
+    if (!rooms.filter(r => r.type !== 'home').length) list.append(h('div', { class: 'empty' }, '열린 방이 없어. 첫 방을 만들어봐!'));
+    rooms.filter(r => r.type !== 'home').forEach(r => list.append(h('button', { class: 'room-card', onclick: () => joinRoom(r) },
       h('div', { class: 'ric', style: { background: { cafe: '#ffe9d4', library: '#e3f0ff', home: '#e3f7ec' }[r.type] } }, ic(r.type, 38)),
       h('div', { class: 'grow' }, h('b', { class: 'lbl' }, r.title, r.locked ? ic('lock', 16) : null), h('div', { class: 'muted' }, `${VISIBILITY[r.visibility]} · ${r.memberCount}/${r.max}명`)), h('span', {}, '›'))));
   };
@@ -660,20 +662,21 @@ async function joinRoom(r) {
 }
 async function newRoomScreen() {
   let type = 'cafe', vis = 'public', max = 8;
+  const envBox = envPicker(null);
   const s = h('div', { class: 'screen' }, topbar('방 만들기', { back: '#/rooms' }));
   const types = h('div', { class: 'choice' }); const desc = h('p', { class: 'muted', style: { margin: 0 } });
   const visSeg = h('div', { class: 'seg' }); const maxSeg = h('div');
   const nameIn = h('input', { class: 'input', maxlength: 20, placeholder: '' });
   const autoName = () => `${me.nick}${(me.nick.charCodeAt(me.nick.length - 1) - 0xac00) % 28 ? '과' : '와'} ${ROOM_TYPES[type].name}`;
   const draw = () => {
-    types.innerHTML = ''; ['cafe', 'library', 'home'].forEach(k => types.append(h('button', { class: type === k ? 'on' : '', onclick: () => { type = k; draw(); } }, ic(k, 40, 'e'), ROOM_TYPES[k].name)));
+    types.innerHTML = ''; ['cafe', 'library'].forEach(k => types.append(h('button', { class: type === k ? 'on' : '', onclick: () => { type = k; draw(); } }, ic(k, 40, 'e'), ROOM_TYPES[k].name)));
     desc.textContent = ROOM_TYPES[type].desc; nameIn.placeholder = `비워두면 자동: ${autoName()}`;
     visSeg.innerHTML = ''; Object.entries(VISIBILITY).forEach(([k, l]) => visSeg.append(h('button', { class: vis === k ? 'on' : '', onclick: () => { vis = k; draw(); } }, l)));
     maxSeg.innerHTML = ''; maxSeg.append(maxInput(max, { disabled: vis === 'solo', onChange: v => { max = v; } }));
   };
-  s.append(h('b', {}, '어떤 방?'), types, desc, h('b', {}, '방 이름'), nameIn, h('b', {}, '공개 범위'), visSeg, h('b', {}, '최대 인원'), maxSeg,
+  s.append(h('b', {}, '어떤 방?'), types, desc, h('b', {}, '방 이름'), nameIn, h('b', {}, '공개 범위'), visSeg, h('b', {}, '최대 인원'), maxSeg, h('b', {}, '창밖 시간·날씨'), envBox,
     h('p', { class: 'muted', style: { margin: 0 } }, '공개 범위와 인원은 공부 중에도 방장이 바꿀 수 있어. 비공개 방은 입장 코드가 자동으로 만들어져.'),
-    h('button', { class: 'btn block go-study', onclick: async () => { const r = await api.createRoom({ type, title: nameIn.value.trim(), visibility: vis, max: vis === 'solo' ? 1 : Math.max(1, Math.min(12, max)) }); if (r.ok) location.hash = '#/room/' + r.room.id; } }, '방 만들고 들어가기'));
+    h('button', { class: 'btn block go-study', onclick: async () => { const r = await api.createRoom({ type, title: nameIn.value.trim(), visibility: vis, max: vis === 'solo' ? 1 : Math.max(1, Math.min(12, max)) }); if (r.ok && envBox.value().mode === 'manual' && api.setRoomEnv) await api.setRoomEnv(r.room.id, envBox.value()); if (r.ok) location.hash = '#/room/' + r.room.id; } }, '방 만들고 들어가기'));
   app.append(s); draw();
 }
 async function roomScreen(id) {

@@ -18,7 +18,10 @@ export class SupabaseChannel {
       this.emit('peers', peers);
     });
     this.gone = setInterval(() => { const t = Date.now(); for (const [k, t0] of this.missing) if (t - t0 > 4000) { this.missing.delete(k); this.known.delete(k); this.emit('leave', { uid: k }); } }, 1000);
-    for (const ev of ['emoji', 'state', 'chat', 'track', 'move', 'sit']) ch.on('broadcast', { event: ev }, ({ payload }) => this.emit(ev, payload));
+    this.lastSq = new Map();   // 위치 메시지가 늦게 도착해 순서가 뒤바뀌면 옛날 것은 버림
+    for (const ev of ['emoji', 'state', 'chat', 'track', 'move', 'sit', 'bg', 'env', 'drink', 'order']) ch.on('broadcast', { event: ev }, ({ payload }) => {
+      if (ev === 'move' && payload && payload.sq != null) { const k = payload.uid + '|' + (payload.sid || ''); if (payload.sq <= (this.lastSq.get(k) || 0)) return; this.lastSq.set(k, payload.sq); }
+      this.emit(ev, payload); });
     ch.subscribe(async s => { if (s === 'SUBSCRIBED' && !this.away) await ch.track(this.state); });
     // 앱을 15초 넘게 내려두면 '자리 비움'으로 목록에서 빠지고, 돌아오면 다시 나타남
     this.onVis = () => {
@@ -40,6 +43,7 @@ export class SupabaseChannel {
       this.lastMove = t;
     }
     if (type === 'chat') { this.state.msg = data.msg; this._retrack(200); }
+    if (type === 'move') { this.sq = (this.sq || 0) + 1; if (!this.sid) this.sid = Math.random().toString(36).slice(2, 8); data = { ...data, sq: this.sq, sid: this.sid }; }
     this.ch.send({ type: 'broadcast', event: type, payload: { uid: this.me.id, ...data } });
   }
   stop() { clearInterval(this.gone); clearTimeout(this.moveTimer); clearTimeout(this.trackTimer); clearTimeout(this.hideTimer); if (this.onVis) document.removeEventListener('visibilitychange', this.onVis); if (this.ch) { try { this.ch.untrack(); } catch (e) {} this.be.sb.removeChannel(this.ch); this.ch = null; } }

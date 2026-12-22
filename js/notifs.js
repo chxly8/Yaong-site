@@ -50,7 +50,7 @@ export async function notifsScreen({ api, me, refreshMe, app }) {
       sub = d.old ? `관리자가 ${d.old}번 → ${d.seat || '-'}번으로 옮겼어` : '관리자가 자리를 정해 줬어';
       if (d.seat) acts.append(h('button', { class: 'btn small ghost', onclick: () => location.hash = '#/room/studycafe' }, '보러 가기'));
     } else if (n.kind === 'notice') { title = '관리자 공지'; sub = n.data.text; }
-    else if (n.kind === 'feedback') { title = `${who}의 우체통 편지가 왔어`; sub = h('span', { class: 'n-letter' }, n.data.text || ''); }
+    else if (n.kind === 'feedback') { title = `${who}이(가) 편지를 썼어!`; sub = h('span', { class: 'n-letter' }, '상점가 빨간 우체통을 눌러서 읽어봐'); }
     else if (n.kind === 'donate') { title = `${who}님이 후원을 시도했습니다!`; sub = '9900₩ 버튼을 눌렀어 (마음만 받았어)'; }
     else if (n.kind === 'signup') { title = `${n.data.nick || '누군가'}${ida(n.data.nick || '가')}가 가입 신청했어`; sub = n.pending ? `대기 중 ${n.pending}명` : '모두 처리했어'; acts.append(h('button', { class: 'btn small ghost', onclick: () => location.hash = '#/admin' }, '관리')); }
     return h('div', { class: 'notif ' + n.kind + (n.read && !(n.kind === 'gift' && !n.claimed) ? '' : ' new') },

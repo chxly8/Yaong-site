@@ -1,4 +1,5 @@
 // 상점가 마을 · 가게 외관 · 가게 내부(공부방의 1/2 크기) 만들기 도구
+import { FEATURES } from './data.js';
 import * as THREE from 'three';
 import { SHOPS, GACHA_MACHINES } from './catalog.js';
 import { buildMachine } from './gachamachine.js';
@@ -111,6 +112,7 @@ const STYLE = {
   s_bags:    { wall: ['siding', '#fff0d6'], trim: '#7a4a1a', roof: '#d88a3a', awn: ['#ffd59a', '#ffffff'], door: '#7a4a1a', deco: 'bag', win: 'bag' , lay: 'center', roofType: 'barrel' , awnType: 'none', bay: 1 , upN: 3, upShape: 'arch', signType: 'board'},
   s_interior:{ wall: ['siding', '#e8f4e8'], trim: '#2a5a3a', roof: '#4a8a5a', awn: ['#d8ecd8', '#2a5a3a'], door: '#2a5a3a', deco: 'lamp', win: 'room' , lay: 'left', roofType: 'flat' , awnType: 'canopy', bay: 1 , upN: 1, upShape: 'rect', signType: 'letters'},
   s_emoji:   { wall: ['brick', '#fff6c4'], trim: '#7a5a1a', roof: '#ffc23d', awn: ['#fff0a8', '#ffffff'], door: '#ff9a3c', deco: 'bigcat', win: 'emoji' , lay: 'right', roofType: 'flat' , awnType: 'round' , upN: 2, upShape: 'round', signType: 'board'},
+  s_board:   { wall: ['siding', '#d6e8ff'], trim: '#2a3a6a', roof: '#3a6ad8', awn: ['#ffd25a', '#2a3a6a'], door: '#2a3a6a', deco: 'dice', win: 'room', lay: 'center', roofType: 'gable', awnType: 'stripe', upN: 3, upShape: 'round', signType: 'letters' },
   s_gacha:   { wall: ['brick', '#ffd8d8'], trim: '#6a2a2a', roof: '#e85a5a', awn: ['#ffb0b0', '#ffffff'], door: '#6a2a2a', deco: 'capsule', win: 'gacha' , lay: 'center', roofType: 'gable' , awnType: 'stripe' , upN: 3, upShape: 'round', signType: 'letters'},
 };
 export const SHOP_W = 6.4, SHOP_D = 5.2;
@@ -215,6 +217,11 @@ export function buildFacade(S) {
   if (st.deco === 'cloud') { for (const [x, y, r] of [[-0.6, 0, 0.36], [0, 0.12, 0.44], [0.6, 0, 0.36]]) g.add(mk(sph(r, 14, 10), LM('#ffffff'), [x, H + 0.6 + y, fz + 0.2], [0, 0, 0], [1, 0.8, 0.4])); }
   if (st.deco === 'hat') { const h = new THREE.Group(); h.position.set(0, H + 0.62, fz + 0.2); h.add(mk(cyl(0.5, 0.5, 0.06, 24), LM('#e8c87a'), [0, 0, 0], [Math.PI / 2, 0, 0])); h.add(mk(cyl(0.26, 0.3, 0.3, 20), LM('#e8c87a'), [0, 0.08, 0.15], [Math.PI / 2, 0, 0])); h.add(mk(cyl(0.305, 0.305, 0.08, 20), LM('#e84a5a'), [0, 0.0, 0.08], [Math.PI / 2, 0, 0])); g.add(h); }
   if (st.deco === 'bag') { const b = buildBagModel({ b: 'pack', c: '#ffd59a', face: 'bear' }); b.position.set(0, H + 0.62, fz + 0.3); b.rotation.y = Math.PI; b.scale.setScalar(0.85); g.add(b); }
+  if (st.deco === 'dice') {   // 지붕 위 큰 주사위 두 개
+    const pip = n => canvasTex('dice' + n, 128, 128, (x, w) => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, w); x.fillStyle = n === 1 ? '#e8473c' : '#2a3a6a'; const P = { 1: [[64, 64]], 2: [[34, 34], [94, 94]], 3: [[30, 30], [64, 64], [98, 98]], 4: [[34, 34], [94, 34], [34, 94], [94, 94]], 5: [[30, 30], [98, 30], [64, 64], [30, 98], [98, 98]], 6: [[34, 28], [94, 28], [34, 64], [94, 64], [34, 100], [94, 100]] }[n]; for (const [px, py] of P) { x.beginPath(); x.arc(px, py, n === 1 ? 20 : 13, 0, 7); x.fill(); } });
+    const mats = [1, 6, 2, 5, 3, 4].map(n => new THREE.MeshLambertMaterial({ map: pip(n) }));
+    for (const [x, y, ry, rz, s] of [[-0.45, H + 0.95, 0.5, 0.2, 0.7], [0.5, H + 0.82, -0.3, -0.1, 0.55]]) g.add(mk(box(s, s, s), mats, [x, y, fz - 0.2], [0.15, ry, rz]));
+  }
   if (st.deco === 'lamp') { g.add(mk(cyl(0.03, 0.03, 0.5, 6), LM('#3d3a44'), [dx - 0.2, 2.95, fz + 0.3])); g.add(mk(new THREE.ConeGeometry(0.22, 0.24, 12, 1, true), LM('#4a8a5a', { side: THREE.DoubleSide }), [dx - 0.2, 2.62, fz + 0.3])); g.add(mk(sph(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff3c4' }), [dx - 0.2, 2.55, fz + 0.3])); }
   if (st.deco === 'bigcat') { const img = new Image(); const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; img.onload = () => t.needsUpdate = true; img.src = stickerDataUrl('e_love', 256); g.add(mk(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ map: t, transparent: true }), [0, H + 0.6, fz + 0.06])); }
   if (st.deco === 'capsule') { const c = new THREE.Group(); c.position.set(0, H + 0.6, fz + 0.3); c.add(mk(new THREE.SphereGeometry(0.42, 20, 10, 0, 6.29, 0, Math.PI / 2), TM('#ff7a8a'))); c.add(mk(new THREE.SphereGeometry(0.42, 20, 10, 0, 6.29, Math.PI / 2, Math.PI / 2), TM('#ffffff'))); c.rotation.z = 0.35; g.add(c); g.userData.anim2 = c; }
@@ -240,10 +247,12 @@ export function buildFacade(S) {
 /* ---------- 마을 ---------- */
 // 십자 길 (폭 5) + 광장(반지름 7) + 가게 11곳. 가게는 길에서 보도만큼 떨어져 서로 3칸 이상 띄움
 export const TOWN = { RW: 2.6, SIDE: 1.6, PLAZA: 7.2, ARM: { N: 33, E: 33, W: 33, S: 16 } };
+// 보드게임카페: 상점가 건물이지만 안은 따로 큰 맵(#/room/boardcafe)
+export const BOARD_SHOP = { id: 's_board', name: '보드게임카페 냥냥', kind: '보드게임카페', color: '#7fb0ff', sign: '#2a3a6a', board: true };
 export const LAYOUT = [
   ['s_mongle', 'N', -1, 14], ['s_poppop', 'N', 1, 14], ['s_school', 'N', -1, 24.5], ['s_pajama', 'N', 1, 24.5],
   ['s_twinkle', 'E', -1, 14], ['s_petal', 'E', 1, 14], ['s_hats', 'E', -1, 24.5], ['s_bags', 'E', 1, 24.5],
-  ['s_interior', 'W', -1, 14], ['s_emoji', 'W', 1, 14], ['s_gacha', 'W', -1, 24.5],
+  ['s_interior', 'W', -1, 14], ['s_emoji', 'W', 1, 14], ['s_gacha', 'W', -1, 24.5], ...(FEATURES.boardCafe ? [['s_board', 'W', 1, 24.5]] : []),
 ];
 export const ARMV = { N: [0, -1], E: [1, 0], W: [-1, 0], S: [0, 1] };
 export function shopFrame(arm, side, t) {
@@ -298,7 +307,7 @@ export function buildTown(scene) {
   // 가게
   const shops = [];
   for (const [sid, arm, side, t] of LAYOUT) {
-    const S = SHOPS.find(s => s.id === sid), fr = shopFrame(arm, side, t), f = buildFacade(S);
+    const S = SHOPS.find(s => s.id === sid) || BOARD_SHOP, fr = shopFrame(arm, side, t), f = buildFacade(S);
     f.position.set(fr.cx, 0, fr.cz); f.rotation.y = fr.yaw; scene.add(f); if (f.userData.anim || f.userData.anim2) anims.push(f);
     const c = Math.cos(fr.yaw), s2 = Math.sin(fr.yaw), dl = f.userData.door;
     const doorPos = [fr.cx + dl[0] * c + dl[1] * s2, fr.cz - dl[0] * s2 + dl[1] * c];

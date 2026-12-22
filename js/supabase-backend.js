@@ -131,6 +131,8 @@ export class SupabaseBackend {
   async getRoom(id) { return this.rpc('get_room', { p_room: id }).catch(() => null); }
   async joinRoom(id, code) { return this.safe(async () => ({ room: await this.rpc('join_room', { p_room: id, p_code: code ?? null }) })); }
   async updateRoom(id, patch) { return this.safe(async () => ({ room: await this.rpc('update_room', { p_room: id, p_visibility: patch.visibility ?? null, p_max: patch.max ?? null, p_track: patch.track ?? null, set_track: 'track' in patch, p_title: 'title' in patch ? (patch.title || '') : null }) })); }
+  async roomAway(id) { try { await this.rpc('room_away', { p_room: id }); } catch (e) { } }
+  async setRoomEnv(id, env) { return this.safe(async () => ({ room: await this.rpc('set_room_env', { p_room: id, p_env: env }) })); }
   async roomBeat(id) { try { return await this.rpc('room_beat', { p_room: id }); } catch (e) { return null; } }
   async presence(kind, label) { try { await this.rpc('presence_beat', { p_kind: kind, p_label: label }); } catch (e) {} }
   async adminPresence(login) { try { return await this.rpc('admin_presence', { p_login: login }); } catch (e) { return null; } }
@@ -161,6 +163,12 @@ export class SupabaseBackend {
   async savePush({ endpoint, p256dh, auth }) { return this.safe(() => this.rpc('save_push_sub', { p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth })); }
   async deletePush(endpoint) { return this.safe(() => this.rpc('delete_push_sub', { p_endpoint: endpoint })); }
   async sendFeedback(text) { return this.safe(() => this.rpc('send_feedback', { p_text: text })); }
+  async bg(body) {   // 보드게임카페: 서버 함수 'boardgame'이 심판
+    try { const { data, error } = await this.sb.functions.invoke('boardgame', { body }); if (error) return { ok: false, msg: '보드게임 서버에 연결하지 못했어. 잠시 뒤에 다시 해줘' }; return data; }
+    catch (e) { return { ok: false, msg: '보드게임 서버에 연결하지 못했어' }; }
+  }
+  async adminLetters() { return this.safe(async () => ({ letters: (await this.rpc('admin_letters')) || [] })); }
+  async adminDeleteLetter(id) { return this.safe(() => this.rpc('admin_delete_letter', { p_id: id })); }
   async donateTry() { return this.safe(() => this.rpc('donate_try')); }
   async adminNotice(text) { return this.safe(() => this.rpc('admin_notice', { p_text: text })); }
   async seatMap() { return (await this.rpc('seat_map')) || {}; }

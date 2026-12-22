@@ -92,6 +92,11 @@ export const MENU = [
 export const DRINK_MENU = MENU.map(m => m.name);
 
 /* ---------- 공부방 ---------- */
+// 아직 공개 안 하는 기능 (true로 바꾸면 켜짐)
+export const FEATURES = { boardCafe: false };
+// 창밖 시간·날씨 (방 만들 때 '현실 반영' 또는 직접 고르기)
+export const ENV_TIMES = { dawn: ['새벽', 5.6], day: ['낮', 13], sunset: ['노을', 18.4], night: ['밤', 22] };
+export const ENV_WEATHERS = { clear: '맑음', cloudy: '흐림', rain: '비', snow: '눈' };
 export const ROOM_TYPES = {
   cafe:    { name: '카페', icon: '☕', desc: '음료를 사고 목표 시간만큼 공부하면 멸치 환급' },
   library: { name: '도서관', icon: '📚', desc: '2층 도서관에서 자유 공부, 방장이 LP판으로 선곡' },

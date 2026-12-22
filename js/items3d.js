@@ -207,7 +207,7 @@ function hairSDF(S) {
 function hairSDFOld(S) {
   const fr = FR[S.fr];
   return (x, y, z, h, e) => {
-    if (S.afro) { let d = sdEll(x, y - 1.6, z + 0.06, [1.02, 0.6, 0.8]) - 0.02 * Math.sin(x * 28) * Math.sin(y * 26) * Math.sin(z * 30); d = smax(d, -Math.max(ell2(x, y - 1.28, 0.78, 0.36), 0.05 - z), 0.06); d = smax(d, 1.06 - y, 0.04); d = smax(d, -(h - 0.0), 0.02); return smax(d, -Math.max(e - 0.24, 1.8 - y), 0.03); }
+    if (S.afro) { let d = sdEll(x, y - 1.6, z + 0.06, [1.02, 0.6, 0.8]) - 0.02 * Math.sin(x * 28) * Math.sin(y * 26) * Math.sin(z * 30); d = smax(d, -Math.max(ell2(x, y - 1.28, 0.78, 0.36), 0.05 - z), 0.06); d = smax(d, 1.06 - y, 0.04); d = smin(d, smax(h - 0.07, 1.25 - y, 0.04), 0.05); d = smax(d, -Math.max(ell2(x, y - 1.28, 0.78, 0.36), 0.05 - z), 0.06); return smax(d, -Math.max(e - 0.24, 1.8 - y), 0.03); }   // 두피와 같은 면을 만들지 않고(깜빡임 방지) 뒤통수까지 덮게
     if (S.mane) { const q = smax(Math.hypot(Math.hypot(x, (y - 1.3) * 1.05) - 0.88, (z + 0.12) * 0.9) - 0.2 - 0.035 * Math.sin(Math.atan2(y - 1.3, x) * 11), y - 1.66, 0.08); let d = smin(q, smax(shell(h, 0.0, 0.08), 1.62 - y, 0.03), 0.06); d = smax(d, -Math.max(ell2(x, y - 1.3, 0.7, 0.4), 0.1 - z), 0.03); d = smax(d, -Math.max(e - 0.03, 1.84 - y), 0.03); return d; }
     const fl = S.fl * Math.max(0, Math.min(1, (1.42 - y) / 0.4));
     let d = 0;
@@ -290,7 +290,7 @@ function hoodSDF(round, over) {
 function beanieSDF(over, bot = 1.56) { return (x, y, z, h, e) => { const he = HE(h, e); const top = smax(shell(he, 0.008 + over, 0.075 + over), bot - y, 0.02); const cuff = smax(shell(he, 0.008 + over, 0.115 + over), Math.abs(y - bot - 0.075) - 0.075, 0.015); return smin(top, cuff, 0.01); }; }
 function hatParts(look, over) {
   const g = new THREE.Group(), k = look.hat, c = look.c || '#ffffff', c2 = look.c2 || '#ffffff';
-  const ov = over ? 0.075 : 0, lift = over ? 0.07 : 0;
+  const ov = over || 0, lift = over ? over * 0.93 : 0;
   if (k === 'beanie') { g.add(shellMesh('beanie' + over, 'head', beanieSDF(ov), clothMat({ c, c2, pat: PATS.knit }))); }
   if (k === 'hood') g.add(shellMesh('hood0' + over, 'head', hoodSDF(0, ov), clothMat({ c, pat: PATS.knit, double: true })));
   if (k === 'beret') g.add(shellMesh('beret' + over, 'head', (x, y, z, h, e) => smax(smax(sdEll(x - 0.12, y - 1.8 - lift, z + 0.04, [0.72, 0.16, 0.62]), -(HE(h, e) - 0.005 - ov), 0.03), -(e - 0.025), 0.03), clothMat({ c, pat: PATS.fluffy })));
@@ -359,8 +359,8 @@ function outfitParts(look, over) {
     const pat = S.pat ? PATS[S.pat] : 0;
     const bm = clothMat({ c, c2, des, pat });
     g.add(shellMesh('onesie_body', 'body', bodySDF(0.014, 0.08, 1.06, 0.08), bm));
-    g.add(shellMesh('hood' + (S.round || 0) + over, 'head', hoodSDF(S.round || 0, over ? 0.075 : 0), clothMat({ c: A === 'panda' ? c : c, c2: S.ear || c2, des: S.round === 1 ? 22 : 0, pat, double: true })));
-    g.add(onesieExtras(A, c, c2, over ? 0.075 : 0));
+    g.add(shellMesh('hood' + (S.round || 0) + over, 'head', hoodSDF(S.round || 0, over || 0), clothMat({ c: A === 'panda' ? c : c, c2: S.ear || c2, des: S.round === 1 ? 22 : 0, pat, double: true })));
+    g.add(onesieExtras(A, c, c2, over || 0));
     sleeveC = A === 'panda' ? c2 : c;
     out.push(...limbs(sleeveC, null, true, A === 'panda' ? c2 : c));
     return out;
@@ -410,7 +410,7 @@ function limbs(c, cuff, feet, footC) {
 // 머리 표면에 붙이는 위치 계산
 const onHead = (ang, y, o = 0.02) => headSurface(ang, y, o) || new THREE.Vector3(Math.sin(ang) * 0.8, y, Math.cos(ang) * 0.56);
 function accParts(look, over) {
-  const g = new THREE.Group(), k = look.k, c = look.c, ov = over ? 0.07 : 0;
+  const g = new THREE.Group(), k = look.k, c = look.c, ov = over ? over * 0.93 : 0;
   const pinAt = (obj, ang = -0.75, y = 1.68) => { const p = onHead(ang, y, 0.03 + ov); obj.position.copy(p); obj.scale.multiplyScalar(1.6); obj.lookAt(p.clone().multiplyScalar(2).setY(p.y + 0.3)); g.add(obj); };
   if (k === 'heart_pin') pinAt(heart(0.08, c));
   if (k === 'star_pin') pinAt(star(0.09, c));
@@ -452,8 +452,9 @@ function accParts(look, over) {
 }
 function rboxRing(w, hh, t) { const sh = new THREE.Shape(), r = 0.06, x = -w / 2, y = -hh / 2; const rr = (s, x, y, w, hh, r) => { s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + hh - r); s.quadraticCurveTo(x + w, y + hh, x + w - r, y + hh); s.lineTo(x + r, y + hh); s.quadraticCurveTo(x, y + hh, x, y + hh - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); };
   rr(sh, x, y, w, hh, r); const hole = new THREE.Path(); rr(hole, x + t, y + t, w - 2 * t, hh - 2 * t, r * 0.7); sh.holes.push(hole); const g = new THREE.ExtrudeGeometry(sh, { depth: 0.02, bevelEnabled: false }); g.translate(0, 0, -0.01); return g; }
-function neckParts(look) {
-  const g = new THREE.Group(), m = clothMat({ c: look.c, c2: look.c2, pat: look.knit ? PATS.knit : PATS.check });
+function neckParts(look, onTop) {
+  const g = new THREE.Group(); if (onTop) g.scale.set(1.08, 1, 1.1);
+  const m = clothMat({ c: look.c, c2: look.c2, pat: look.knit ? PATS.knit : PATS.check });
   const r = look.knit ? 0.11 : 0.085;
   g.add(mk(Gs.tor(0.45, r, Math.PI * 2, 14, 40), m, [0, 0.96, 0.02], [Math.PI / 2 + 0.1, 0, 0], [1.06, 0.98, 1]));
   g.add(mk(rbox(0.17, 0.4, r * 1.1, 0.04), m, [0.32, 0.72, 0.44], [0.14, 0.3, 0.12]));
@@ -650,13 +651,19 @@ export function buildSleeve(look, r = 0.1, hh = 0.1) {
 
 /* ---------- 장착 ---------- */
 // 아이템 하나 → [{to, obj}] (to: inner · arm0 · arm1 · foot0 · foot1)
+function hairVolume(hid) {
+  const H = hid && ITEM[hid] ? HAIR[ITEM[hid].look.s] : null; if (!H) return 0.075;
+  if (H.afro || H.mane) return 0.2;
+  return Math.round(Math.max(0.075, Math.min(0.2, H.t + (H.puff || 0) + (H.bump === 2 ? 0.03 : 0) - 0.06)) * 1000) / 1000;
+}
 export function buildWearParts(id, ctx = {}) {
   const it = ITEM[id]; if (!it) return [];
-  const L = it.look, slot = SLOT_OF(it), over = !!ctx.hair;
+  // 머리카락 위에 쓰는 모자·핀은 머리 숱(두께+볼륨)만큼 바깥으로 → 풍성한 머리가 모자를 뚫고 나오지 않게
+  const L = it.look, slot = SLOT_OF(it), over = ctx.hair ? hairVolume(ctx.hairId) : 0;
   if (it.type === 'hair') return [{ to: 'inner', obj: hairParts(L, false) }];
   if (slot === 'outfit') return outfitParts(L, over);
   if (slot === 'hat' && L.hat) return [{ to: 'inner', obj: hatParts(L, over) }];
-  if (slot === 'neck' && L.neck) return [{ to: 'inner', obj: neckParts(L) }];
+  if (slot === 'neck' && L.neck) return [{ to: 'inner', obj: neckParts(L, !!ctx.outfit) }];
   if (it.type === 'acc') return [{ to: 'inner', obj: accParts(L, over) }];
   return [];
 }

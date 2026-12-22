@@ -9,7 +9,7 @@ export async function inviteModal(api, me, where, { max = 8, count = () => 1, he
   const sent = new Set();
   const draw = () => {
     list.innerHTML = '';
-    list.append(h('p', { class: 'muted', style: { margin: 0 } }, where.kind === 'street' ? `친구를 부르면 같은 상점가를 함께 구경할 수 있어 (최대 ${max}명, 지금 ${count()}명).` : '친구를 부르면 이 공부방에 바로 들어올 수 있어.'));
+    list.append(h('p', { class: 'muted', style: { margin: 0 } }, where.kind === 'street' ? `친구를 부르면 상점가로 바로 와. 상점가는 모두가 함께 쓰는 곳이라 인원 제한이 없어 (지금 ${count()}명).` : '친구를 부르면 이 공부방에 바로 들어올 수 있어.'));
     if (!friends.length) list.append(h('div', { class: 'card empty' }, '아직 친구가 없어. 친구 화면에서 친구를 추가해봐!'));
     const H = new Set(here());   // 이미 같은 맵에 있는 친구
     const sorted = [...friends].sort((a, b) => (H.has(a.id) - H.has(b.id)) || (online.includes(b.id) - online.includes(a.id)));
@@ -32,7 +32,7 @@ const iga = n => { const c = n.charCodeAt(n.length - 1) - 0xac00; return c >= 0 
 // 초대를 받았을 때 화면 위에 뜨는 카드
 export function showInviteCard(inv) {
   document.querySelectorAll('.invite-card').forEach(e => e.remove());
-  const where = inv.kind === 'street' ? `${inv.nick}의 상점가` : (inv.title || '공부방');
+  const where = inv.kind === 'street' ? '상점가' : (inv.title || '공부방');
   const go = () => { card.remove(); location.hash = inv.kind === 'street' ? '#/shop/' + inv.host : (inv.roomId === 'studycafe' ? '#/room/studycafe' : '#/room/' + inv.roomId); };
   const card = h('div', { class: 'invite-card' }, ic(inv.kind === 'street' ? 'shop' : 'friends', 34),
     h('div', { class: 'grow' }, h('b', {}, `${inv.nick}${iga(inv.nick)} 초대했어!`), h('div', { class: 'muted' }, `${where}에 같이 가자옹`)),
