@@ -11,6 +11,8 @@ import { TableView } from './bgtable3d.js';
 import { BG_GAMES } from './bgrules.js';
 import { buildCafe, buildLibrary, buildStudyCafe, buildDrink, setDrinkLevel, drinkSnapshots, CAT_SCALE, seatApproach, tickSky, setSkyHour, setSkyEnv, skyOvercast, tickLP, roomLights } from './scenes.js';
 import { realWeather } from './weather.js';
+import { xmasOn } from './theme.js';
+import { xmasTree, presentPile, snowman, reindeer, findSpots } from './xmas3d.js';
 import { makeSitPrompt } from './sitprompt.js';
 import { ITEM } from './catalog.js';
 import { ALL_ITEMS, DRINKS, DRINK_MENU, MENU, ROOM_TYPES, VISIBILITY, TRACKS, STUDY_CAFE_SEATS, FEATURES, ENV_TIMES, ENV_WEATHERS } from './data.js';
@@ -135,7 +137,7 @@ function trackModal(title, current, canChange, onPick, note) {
   const list = h('div', { class: 'list' });
   if (note) list.append(h('p', { class: 'muted', style: { margin: 0 } }, note));
   [...TRACKS, { id: null, name: '음악 끄기' }].filter(t => canChange || t.id).forEach(t => { const now = t.id === current; list.append(h('button', { class: 'item-row' + (now ? ' now' : ''), disabled: !canChange, style: { opacity: canChange || now ? 1 : .38, cursor: canChange ? 'pointer' : 'default' }, onclick: () => { onPick(t.id); m.close(); } },
-    ic(now ? 'volume' : t.id ? (canChange ? 'music' : 'lock') : 'mute', 28), h('div', { class: 'grow', style: { textAlign: 'left' } }, h('b', {}, t.name), t.id ? h('div', { class: 'muted' }, now ? '지금 재생 중' : `직접 만든 곡 · ${t.bpm} BPM`) : null))); });
+    ic(now ? 'volume' : t.id ? (canChange ? 'music' : 'lock') : 'mute', 28), h('div', { class: 'grow', style: { textAlign: 'left' } }, h('b', {}, t.id ? Music.name(t.id) || t.name : t.name), t.id ? h('div', { class: 'muted' }, now ? '지금 재생 중' : `직접 만든 곡 · ${t.bpm} BPM`) : null))); });
   const m = modal(title, list);
 }
 // 창밖 시간·날씨 고르는 칸 (방 만들기·방 설정에서 같이 씀)
@@ -259,6 +261,20 @@ async function room3D(app, room, { api, me, refreshMe }) {
   const seatMapData = room.type === 'study' && api.seatMap ? await api.seatMap().catch(() => ({})) : {};
   const W = room.type === 'cafe' ? buildCafe(scene) : room.type === 'library' ? buildLibrary(scene) : room.type === 'board' ? buildBoardCafe(scene) : buildStudyCafe(scene, mySeatNum, seatMapData);
   scene.background = new THREE.Color(W.bg || '#f5ead8'); const lights = roomLights();
+  // 크리스마스 버전: 빈 구석에 트리·선물·눈사람·루돌프, 직원냥은 산타·엘프 모자
+  const xdeco = [];
+  if (xmasOn() && room.type !== 'board') try {
+    const sp0 = W.staff ? W.staff.root.position : null, avoid = sp0 ? [[sp0.x, sp0.z, 3.2], [-0.45, -3.55, 2.6]] : [];   // 직원냥 다니는 길·주문하는 곳은 비워 둠
+    for (const m of W.machines || []) { const q = m.position || m; if (q && q.x != null) avoid.push([q.x, q.z, 1.4]); }
+    const spots = findSpots(W, 3, 0.55, avoid), blockers = [];
+    const put = (obj, sp, r, ry = 0) => { obj.position.set(sp.x, W.heightAt ? W.heightAt(sp.x, sp.z) : 0, sp.z); obj.rotation.y = ry; scene.add(obj); xdeco.push(obj); obj.traverse(o => o.userData.xdeco = true); blockers.push({ x: sp.x, z: sp.z, r }); if (W.nav && W.nav.block) W.nav.block(sp.x, sp.z, r); };
+    const face = sp => Math.atan2(-sp.x, -sp.z);
+    if (spots[0]) { const g = new THREE.Group(); g.add(xmasTree(room.type === 'study' ? 1.9 : 2.2)); g.add(presentPile(6, 0.72, 2)); g.userData.tick = t => g.children[0].userData.tick(t); put(g, spots[0], 0.85); }
+    if (spots[1]) { const g = new THREE.Group(); g.add(snowman(0.62)); const p = presentPile(3, 0.45, 5); g.add(p); put(g, spots[1], 0.55, face(spots[1])); }
+    if (spots[2]) { const g = new THREE.Group(); const rd = reindeer(0.62); g.add(rd); g.userData.tick = t => rd.userData.tick(t); put(g, spots[2], 0.55, face(spots[2])); }
+    if (W.walkable && blockers.length) { const ow = W.walkable; W.walkable = (x, z, y) => ow(x, z, y) && !((y == null || y < 1.0) && blockers.some(b => Math.hypot(x - b.x, z - b.z) < b.r)); }
+    if (W.staff) W.staff.equip(W.staffKind === 'librarian' ? ['round_glasses', 'o_santahat'] : ['bow_tie', 'x_elfhat']);
+  } catch (e) { console.warn(e); }
   // 음료 자리: 정해 둔 위치 아래에 탁자가 없으면(작은 1·2인 탁자) 탁자 위로 옮김 → 컵이 공중에 뜨지 않게
   { scene.updateMatrixWorld(true); const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), solid = []; scene.traverse(o => { if (o.isMesh && o.geometry && !(o.material && o.material.transparent)) solid.push(o); });
     const surf = (x, z, want) => { rc.set(new THREE.Vector3(x, want + 0.25, z), down); rc.far = 0.5; const hit = rc.intersectObjects(solid, false)[0]; return hit && Math.abs(hit.point.y - want) < 0.07 ? hit.point.y : null; };
@@ -599,7 +615,7 @@ async function room3D(app, room, { api, me, refreshMe }) {
     const scr = h('div', { class: 'ip-scr' });
     const draw = () => { scr.innerHTML = ''; const cur = Music.current();
       scr.append(h('div', { class: 'ip-bar' }, h('b', {}, 'MP3'), h('span', {}, cur ? '▶ 재생 중' : '■ 정지')));
-      TRACKS.forEach((tr, i) => scr.append(h('div', { class: 'ip-row' + (i === ipIdx ? ' sel' : '') }, (cur === tr.id ? '♪ ' : '') + tr.name, h('span', {}, '›')))); };
+      TRACKS.forEach((tr, i) => scr.append(h('div', { class: 'ip-row' + (i === ipIdx ? ' sel' : '') }, (cur === tr.id ? '♪ ' : '') + (Music.name(tr.id) || tr.name), h('span', {}, '›')))); };
     const play = () => { const id = TRACKS[ipIdx].id; if (Music.current() === id) { Music.stop(); myCat.earphones(false); } else { Music.play(id); myCat.earphones(true); } draw(); };
     const btn = (cls, label, fn) => h('button', { class: 'ip-b ' + cls, onclick: e => { e.stopPropagation(); fn(); } }, label);
     const wheel = h('div', { class: 'ip-wheel' }, btn('t', 'MENU', () => close()), btn('l', '◀◀', () => { ipIdx = (ipIdx - 1 + TRACKS.length) % TRACKS.length; draw(); }), btn('r', '▶▶', () => { ipIdx = (ipIdx + 1) % TRACKS.length; draw(); }), btn('b', '▶ ‖', play), btn('c', '', play));
@@ -715,12 +731,12 @@ async function room3D(app, room, { api, me, refreshMe }) {
     const list = h('div', { class: 'list' }, h('p', { class: 'muted', style: { margin: 0 } }, '카페 전체에 같은 노래가 나와. 듣고 싶은 곡을 골라서 부탁해봐.'));
     [...TRACKS, { id: null, name: '음악 꺼주세요' }].forEach(t => { const now = t.id === track;
       list.append(h('button', { class: 'item-row' + (now ? ' now' : ''), onclick: () => { m.close(); ask(t); } }, ic(now ? 'volume' : t.id ? 'music' : 'mute', 28),
-        h('div', { class: 'grow', style: { textAlign: 'left' } }, h('b', {}, t.name), t.id ? h('div', { class: 'muted' }, now ? '지금 나오는 중' : `직접 만든 곡 · ${t.bpm} BPM`) : null))); });
+        h('div', { class: 'grow', style: { textAlign: 'left' } }, h('b', {}, t.id ? Music.name(t.id) || t.name : t.name), t.id ? h('div', { class: 'muted' }, now ? '지금 나오는 중' : `직접 만든 곡 · ${t.bpm} BPM`) : null))); });
     const m = modal('어떤 노래로 바꿀까?', list);
     const ask = t => {
-      const lc = t.id ? t.name.charCodeAt(t.name.length - 1) - 0xac00 : -1, jong = lc >= 0 && lc < 11172 ? lc % 28 : 0;
+      const tn = t.id ? Music.name(t.id) || t.name : t.name; const lc = t.id ? tn.charCodeAt(tn.length - 1) - 0xac00 : -1, jong = lc >= 0 && lc < 11172 ? lc % 28 : 0;
       const ro = jong === 0 || jong === 8 ? '로' : '으로';   // 받침 없거나 ㄹ받침 → 로
-      say(myCat.root, t.id ? `'${t.name}'${ro} 바꿔주세요!` : '음악 잠깐 꺼주세요!', 2200);
+      say(myCat.root, t.id ? `'${tn}'${ro} 바꿔주세요!` : '음악 잠깐 꺼주세요!', 2200);
       const p = myCat.root.position, sp = W.staff.root.position; if (!mySeat) myCat.root.rotation.y = Math.atan2(sp.x - p.x, sp.z - p.z);
       setTimeout(async () => {
         if (t.id === track) { for (const q of says) if (q.obj === myCat.root) q.until = 0; say(W.staff.root, '지금 그 노래 나오고 있다냥~', 2400, true); return; }
@@ -953,6 +969,7 @@ async function room3D(app, room, { api, me, refreshMe }) {
     if (W.staff) { W.staff.update(dt); try { staffTick(dt); } catch (e) { console.warn(e); } }
     { const night = Math.min(1, tickSky(dt)), ovc = skyOvercast(); hemi.intensity = hemiBase * (1 - 0.68 * night) * (1 - 0.25 * ovc); sun.intensity = 0.9 * (1 - 0.92 * night) * (1 - 0.6 * ovc); scene.background.set(night > 0.5 ? '#1a1820' : (W.bg || '#f5ead8')); const hr = envHour != null ? envHour : new Date().getHours() + new Date().getMinutes() / 60; sun.color.set(hr > 17 && hr < 19.3 && !ovc ? '#ffb070' : '#fff3df'); for (const l of lights) { l.intensity = 6 * (1 - 0.15 * night); l.distance = 9 - 2.5 * night; l.color.set(night > 0.5 ? '#ffc27a' : (room.type === 'study' ? '#f4f7ff' : '#ffe3bf')); } }
     tickLP(W, dt, !!track);
+    if (xdeco.length) { const tt = performance.now() / 1000; for (const d of xdeco) d.userData.tick && d.userData.tick(tt); }
     updateSitPrompt();
     S.tick(); tcard.update();
     // 카메라가 나를 따라감
@@ -990,7 +1007,8 @@ async function room3D(app, room, { api, me, refreshMe }) {
   async function applyEnv(env) {
     const e = room.type === 'study' || room.id === 'studycafe' || !env ? { mode: 'real' } : env, my = ++envSeq;
     if (e.mode === 'manual') { envHour = (ENV_TIMES[e.time] || ENV_TIMES.day)[1]; setSkyEnv(envHour, e.weather); return; }
-    envHour = null; setSkyEnv(null, 'clear'); const w = await realWeather(); if (alive && my === envSeq) setSkyEnv(null, w);
+    envHour = null; if (xmasOn()) { setSkyEnv(null, 'snow'); return; }   // 크리스마스 버전: 직접 고르지 않으면 눈
+    setSkyEnv(null, 'clear'); const w = await realWeather(); if (alive && my === envSeq) setSkyEnv(null, w);
   }
   applyEnv(room.env);
   const envTimer = setInterval(() => { if (!room.env || room.env.mode !== 'manual') applyEnv(room.env); }, 20 * 60 * 1000);

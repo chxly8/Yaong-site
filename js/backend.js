@@ -1,6 +1,7 @@
 // 백엔드 연결
 // - 체험 모드(demo): 이 브라우저(localStorage) 안에서 '가짜 서버'가 돌아감. Supabase 없이 모든 화면을 써볼 수 있음.
 // - Supabase 모드: config.js 에 주소·키를 넣으면 supabase-backend.js 를 사용 (멸치·뽑기는 서버 RPC로만 변경)
+import { isXmasSrc, xmasShopOpen } from './theme.js';
 import { ALL_ITEMS, MACHINES, TEN_PULL_MULT, DRINKS, LINES, START_MELCHI, MELCHI_PER_SECONDS, STUDY_CAFE_SEATS, DEFAULT_EMOJIS, CHARACTERS, LEGACY_PREFIX, wa } from './data.js';
 import { CONFIG } from '../config.js';
 import { bgHandle } from './bgserver.js';
@@ -221,6 +222,7 @@ class DemoBackend {
   async shopPull(machineId, count = 1) {
     const u = this._need(); const M = SHOP_MACHINES.find(m => m.id === machineId); if (!M) return { ok: false, msg: '없는 가게' };
     if (count !== 1 && count !== 5) return { ok: false, msg: '1회 또는 5연뽑만 돼' };
+    if (isXmasSrc(M.id) && !xmasShopOpen()) return { ok: false, msg: '크리스마스 한정 판매가 끝났어' };
     if (M.pool.every(id => this._has(id))) return { ok: false, msg: '이미 다 모았어! 올클리어 축하해' };
     const cost = count === 5 ? M.price * FIVE_MULT : M.price;
     if (u.melchi < cost) return { ok: false, msg: '멸치가 부족해 공부하러 가자!' };

@@ -1,6 +1,8 @@
 // 상점가 마을 · 가게 외관 · 가게 내부(공부방의 1/2 크기) 만들기 도구
 import { FEATURES } from './data.js';
 import * as THREE from 'three';
+import { xmasTree, presentPile, sleigh, reindeer, snowman, wreath, stringLights } from './xmas3d.js';
+import { xmasShopOpen } from './theme.js';
 import { SHOPS, GACHA_MACHINES } from './catalog.js';
 import { buildMachine } from './gachamachine.js';
 import { stickerDataUrl } from './icons.js';
@@ -43,7 +45,15 @@ const stripeTex = (a, b) => canvasTex('st' + a + b, 128, 32, (x) => { for (let i
 
 /* ---------- 작은 소품 ---------- */
 export function lampPost(x, z, h = 2.6) { const g = new THREE.Group(); g.position.set(x, 0, z); g.add(mk(cyl(0.1, 0.14, 0.2, 10), LM('#3d3a44'), [0, 0.1, 0])); g.add(mk(cyl(0.045, 0.06, h, 8), LM('#3d3a44'), [0, h / 2, 0])); g.add(mk(cyl(0.16, 0.08, 0.1, 8), LM('#3d3a44'), [0, h + 0.05, 0])); g.add(mk(sph(0.17, 12, 10), new THREE.MeshBasicMaterial({ color: '#fff3c4' }), [0, h + 0.24, 0])); g.add(mk(new THREE.ConeGeometry(0.22, 0.16, 8), LM('#3d3a44'), [0, h + 0.46, 0])); return g; }
-export function tree(x, z, s = 1, c = '#8fd07a') { const g = new THREE.Group(); g.position.set(x, 0, z); g.userData.obR = 0.32 * s; g.add(mk(cyl(0.09 * s, 0.14 * s, 1.1 * s, 8), LM('#8a5a3a'), [0, 0.55 * s, 0])); const leaf = LM(c), leaf2 = LM(new THREE.Color(c).offsetHSL(0.02, 0, 0.06).getStyle()); g.add(mk(sph(0.66 * s, 14, 10), leaf, [0, 1.45 * s, 0])); g.add(mk(sph(0.46 * s, 12, 8), leaf2, [0.34 * s, 1.75 * s, 0.14 * s])); g.add(mk(sph(0.42 * s, 12, 8), leaf2, [-0.32 * s, 1.68 * s, -0.12 * s])); return g; }
+let XM = false;   // 크리스마스 버전으로 마을을 짓는 중
+function xpine(x, z, s) {   // 크리스마스: 눈 쌓인 전나무 + 장식 볼
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.userData.obR = 0.32 * s; g.add(mk(cyl(0.09 * s, 0.13 * s, 0.6 * s, 8), LM('#7a4e2c'), [0, 0.3 * s, 0]));
+  [[0.7, 0.9, 0.95], [0.55, 0.8, 1.45], [0.38, 0.7, 1.9]].forEach(([r, hh, y], i) => { g.add(mk(new THREE.ConeGeometry(r * s, hh * s, 12), LM(['#2f7a46', '#358a4e', '#3c9a56'][i]), [0, y * s, 0])); g.add(mk(new THREE.ConeGeometry(r * s * 0.55, hh * s * 0.38, 12), LM('#fbfdff'), [0, (y + hh * 0.31) * s, 0])); });
+  for (let i = 0; i < 7; i++) { const a = i * 2.3, k = i / 7, r = (0.62 - k * 0.38) * s, y = (0.75 + k * 1.1) * s; g.add(mk(sph(0.06 * s, 8, 6), LM(['#e8323a', '#ffd34d', '#5aa8ff', '#ff8fb8'][i % 4]), [Math.cos(a) * r, y, Math.sin(a) * r])); }
+  g.add(mk(sph(0.09 * s, 8, 6), new THREE.MeshBasicMaterial({ color: '#ffe066' }), [0, 2.3 * s, 0]));
+  return g;
+}
+export function tree(x, z, s = 1, c = '#8fd07a') { if (XM) return xpine(x, z, s); const g = new THREE.Group(); g.position.set(x, 0, z); g.userData.obR = 0.32 * s; g.add(mk(cyl(0.09 * s, 0.14 * s, 1.1 * s, 8), LM('#8a5a3a'), [0, 0.55 * s, 0])); const leaf = LM(c), leaf2 = LM(new THREE.Color(c).offsetHSL(0.02, 0, 0.06).getStyle()); g.add(mk(sph(0.66 * s, 14, 10), leaf, [0, 1.45 * s, 0])); g.add(mk(sph(0.46 * s, 12, 8), leaf2, [0.34 * s, 1.75 * s, 0.14 * s])); g.add(mk(sph(0.42 * s, 12, 8), leaf2, [-0.32 * s, 1.68 * s, -0.12 * s])); return g; }
 export function planterTree(x, z, s = 1) { const g = tree(0, 0, s * 0.85, '#9ad687'); g.position.set(x, 0, z); g.add(mk(box(0.8 * s, 0.42 * s, 0.8 * s), LM('#d9c3a5'), [0, 0.21 * s, 0])); g.add(mk(box(0.68 * s, 0.05, 0.68 * s), LM('#7a5a3a'), [0, 0.42 * s, 0])); return g; }
 export function bush(x, z, s = 1, c = '#7cc46a') { const g = new THREE.Group(); g.position.set(x, 0, z); g.userData.obR = 0.45 * s; for (const [dx, dz, r] of [[0, 0, 0.42], [0.32, 0.1, 0.32], [-0.3, 0.05, 0.34], [0.05, -0.25, 0.3]]) g.add(mk(sph(r * s, 12, 8), LM(c), [dx * s, r * s * 0.8, dz * s])); return g; }
 export function flowerBed(x, z, w, d, ry = 0) {
@@ -113,6 +123,7 @@ const STYLE = {
   s_interior:{ wall: ['siding', '#e8f4e8'], trim: '#2a5a3a', roof: '#4a8a5a', awn: ['#d8ecd8', '#2a5a3a'], door: '#2a5a3a', deco: 'lamp', win: 'room' , lay: 'left', roofType: 'flat' , awnType: 'canopy', bay: 1 , upN: 1, upShape: 'rect', signType: 'letters'},
   s_emoji:   { wall: ['brick', '#fff6c4'], trim: '#7a5a1a', roof: '#ffc23d', awn: ['#fff0a8', '#ffffff'], door: '#ff9a3c', deco: 'bigcat', win: 'emoji' , lay: 'right', roofType: 'flat' , awnType: 'round' , upN: 2, upShape: 'round', signType: 'board'},
   s_board:   { wall: ['siding', '#d6e8ff'], trim: '#2a3a6a', roof: '#3a6ad8', awn: ['#ffd25a', '#2a3a6a'], door: '#2a3a6a', deco: 'dice', win: 'room', lay: 'center', roofType: 'gable', awnType: 'stripe', upN: 3, upShape: 'round', signType: 'letters' },
+  s_xmas:    { wall: ['brick', '#f6e2d0'], trim: '#2f6a3e', roof: '#c8323a', awn: ['#e8484f', '#ffffff'], door: '#2f6a3e', deco: 'xmas', win: 'room', lay: 'center', roofType: 'gable', awnType: 'stripe', upN: 2, upShape: 'arch', signType: 'letters' },
   s_gacha:   { wall: ['brick', '#ffd8d8'], trim: '#6a2a2a', roof: '#e85a5a', awn: ['#ffb0b0', '#ffffff'], door: '#6a2a2a', deco: 'capsule', win: 'gacha' , lay: 'center', roofType: 'gable' , awnType: 'stripe' , upN: 3, upShape: 'round', signType: 'letters'},
 };
 export const SHOP_W = 6.4, SHOP_D = 5.2;
@@ -225,6 +236,7 @@ export function buildFacade(S) {
   if (st.deco === 'lamp') { g.add(mk(cyl(0.03, 0.03, 0.5, 6), LM('#3d3a44'), [dx - 0.2, 2.95, fz + 0.3])); g.add(mk(new THREE.ConeGeometry(0.22, 0.24, 12, 1, true), LM('#4a8a5a', { side: THREE.DoubleSide }), [dx - 0.2, 2.62, fz + 0.3])); g.add(mk(sph(0.08, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff3c4' }), [dx - 0.2, 2.55, fz + 0.3])); }
   if (st.deco === 'bigcat') { const img = new Image(); const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; img.onload = () => t.needsUpdate = true; img.src = stickerDataUrl('e_love', 256); g.add(mk(new THREE.PlaneGeometry(1.2, 1.2), new THREE.MeshBasicMaterial({ map: t, transparent: true }), [0, H + 0.6, fz + 0.06])); }
   if (st.deco === 'capsule') { const c = new THREE.Group(); c.position.set(0, H + 0.6, fz + 0.3); c.add(mk(new THREE.SphereGeometry(0.42, 20, 10, 0, 6.29, 0, Math.PI / 2), TM('#ff7a8a'))); c.add(mk(new THREE.SphereGeometry(0.42, 20, 10, 0, 6.29, Math.PI / 2, Math.PI / 2), TM('#ffffff'))); c.rotation.z = 0.35; g.add(c); g.userData.anim2 = c; }
+  if (st.deco === 'xmas') { const t = xmasTree(1.5); t.position.set(-SHOP_W / 2 + 0.7, H + 0.05, fz - 0.6); g.add(t); g.userData.xtree = t; const p = presentPile(3, 0.35, 4); p.position.set(SHOP_W / 2 - 0.8, H + 0.05, fz - 0.5); g.add(p); const wr = wreath(0.42); wr.position.set(0, H + 0.55, fz + 0.15); g.add(wr); const ls = stringLights([-SHOP_W / 2 + 0.2, H - 0.1, fz + 0.2], [SHOP_W / 2 - 0.2, H - 0.1, fz + 0.2], 18, 0.25); g.add(ls); g.userData.xlights = ls; }
   // 가게 앞 물건 (가게마다 다름)
   const og = (x, z) => { const q = new THREE.Group(); q.position.set(x, 0, fz + z); g.add(q); return q; };
   const ox = lay === 'center' ? 2.5 : -doorX * 0.75, sideX = lay === 'center' ? -2.5 : -doorX * 0.25;
@@ -252,7 +264,7 @@ export const BOARD_SHOP = { id: 's_board', name: '보드게임카페 냥냥', ki
 export const LAYOUT = [
   ['s_mongle', 'N', -1, 14], ['s_poppop', 'N', 1, 14], ['s_school', 'N', -1, 24.5], ['s_pajama', 'N', 1, 24.5],
   ['s_twinkle', 'E', -1, 14], ['s_petal', 'E', 1, 14], ['s_hats', 'E', -1, 24.5], ['s_bags', 'E', 1, 24.5],
-  ['s_interior', 'W', -1, 14], ['s_emoji', 'W', 1, 14], ['s_gacha', 'W', -1, 24.5], ...(FEATURES.boardCafe ? [['s_board', 'W', 1, 24.5]] : []),
+  ['s_interior', 'W', -1, 14], ['s_emoji', 'W', 1, 14], ['s_gacha', 'W', -1, 24.5], ...(FEATURES.boardCafe ? [['s_board', 'W', 1, 24.5]] : xmasShopOpen() ? [['s_xmas', 'W', 1, 24.5]] : []),
 ];
 export const ARMV = { N: [0, -1], E: [1, 0], W: [-1, 0], S: [0, 1] };
 export function shopFrame(arm, side, t) {
@@ -260,13 +272,14 @@ export function shopFrame(arm, side, t) {
   const d = TOWN.RW + TOWN.SIDE + SHOP_D / 2 + 0.4;
   return { cx: ax * t + px * d, cz: az * t + pz * d, yaw: Math.atan2(-px, -pz), fx: -px, fz: -pz };
 }
-export function buildTown(scene) {
+export function buildTown(scene, { xmas = false } = {}) {
+  XM = xmas;
   const { RW, SIDE, PLAZA, ARM } = TOWN, obstacles = [], doors = [], anims = [], fadeables = [];
   const regOb = x => { if (x.userData.obR) obstacles.push({ x: x.position.x, z: x.position.z, r: x.userData.obR }); if (x.userData.obRect) obstacles.push({ rect: true, cx: x.position.x, cz: x.position.z, yaw: x.rotation.y, hw: x.userData.obRect[0], hd: x.userData.obRect[1] }); };
   const _add = scene.add.bind(scene); scene.add = (...o) => { for (const x of o) if (x && x.isGroup && !x.userData.door) { fadeables.push(x); regOb(x); } return _add(...o); };
-  { const gp = mk(new THREE.PlaneGeometry(140, 140), LM('#b6e09c'), [0, -0.02, 0], [-Math.PI / 2, 0, 0]); gp.userData.floor = true; scene.add(gp); }   // 잔디도 눌러서 걸어갈 수 있게
+  { const gp = mk(new THREE.PlaneGeometry(140, 140), LM(xmas ? '#f3f8fb' : '#b6e09c'), [0, -0.02, 0], [-Math.PI / 2, 0, 0]); gp.userData.floor = true; scene.add(gp); }   // 잔디도 눌러서 걸어갈 수 있게
   // 잔디 무늬 (조금 진한 잔디 조각)
-  for (let i = 0; i < 70; i++) { const a = i * 2.4, r = 12 + (i * 7.3) % 34; const p = mk(new THREE.CircleGeometry(1.2 + (i % 3) * 0.6, 12), LM('#a8d68e'), [Math.cos(a) * r, -0.015, Math.sin(a) * r], [-Math.PI / 2, 0, 0]); scene.add(p); }
+  for (let i = 0; i < 70; i++) { const a = i * 2.4, r = 12 + (i * 7.3) % 34; const p = mk(new THREE.CircleGeometry(1.2 + (i % 3) * 0.6, 12), LM(xmas ? '#e6eef3' : '#a8d68e'), [Math.cos(a) * r, -0.015, Math.sin(a) * r], [-Math.PI / 2, 0, 0]); scene.add(p); }
   // 길: 돌길(가운데) + 보도(양옆, 밝은 블록) + 연석
   const road = new THREE.MeshLambertMaterial({ map: cobble('#e9d6b6', 1) });
   for (const arm of ['N', 'E', 'W', 'S']) {
@@ -298,6 +311,15 @@ export function buildTown(scene) {
     mb.traverse(o => { o.userData.mailbox = true; }); scene.add(mb); anims.push(mb);
   }
   const F = fountain(); scene.add(F); anims.push(F); obstacles.push({ x: 0, z: 0, r: 2.75 });
+  if (xmas) {   // 크리스마스: 분수 자리에 대형 트리 + 선물 더미
+    F.visible = false; obstacles.push({ x: 0, z: 0, r: 3.25 });
+    const T = new THREE.Group(); T.add(xmasTree(7.2)); T.add(presentPile(12, 3.0, 3)); T.userData.tick = t => T.children[0].userData.tick(t); scene.add(T); anims.push(T);
+    // 남쪽 잔디: 산타 썰매와 루돌프 두 마리 · 남서쪽: 눈사람 둘 · 동서 잔디: 선물 더미
+    const sl = sleigh(1.25); sl.position.set(7.2, 0, 12.6); sl.rotation.y = Math.PI; scene.add(sl); obstacles.push({ x: 7.2, z: 12.7, r: 1.0 }, { x: 7.2, z: 11.8, r: 0.7 });
+    for (const [x, z] of [[6.7, 10.2], [7.7, 10.2], [6.7, 8.9], [7.7, 8.9]].slice(0, 2)) { const r = reindeer(1.0); r.position.set(x, 0, z); r.rotation.y = Math.PI; scene.add(r); anims.push(r); obstacles.push({ x, z, r: 0.55 }); }
+    for (const [x, z, s, ry] of [[-7.2, 12.2, 1.1, 0.4], [-8.6, 10.8, 0.85, 0.8]]) { const sm = snowman(s); sm.position.set(x, 0, z); sm.rotation.y = ry; scene.add(sm); obstacles.push({ x, z, r: 0.5 * s }); }
+    for (const [x, z, n] of [[-11.5, 5.4, 4], [11.5, 5.4, 4], [-9.6, 11.6, 3]]) { const pp = presentPile(n, 0.5, n); pp.position.set(x, 0, z); scene.add(pp); obstacles.push({ x, z, r: 0.8 }); }
+  }
   // 광장 둘레: 꽃밭 4개 (길 사이 모서리) + 벤치 + 가로등
   for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2, r = PLAZA - 1.1; const fx = Math.cos(a) * r, fz = Math.sin(a) * r; scene.add(flowerBed(fx, fz, 2.6, 1.2, -a + Math.PI / 2)); obstacles.push({ x: fx, z: fz, r: 1.35 });
     const ba = a + 0.55, bb = a - 0.55; for (const q of [ba, bb]) { const bx = Math.cos(q) * (PLAZA - 1.2), bz = Math.sin(q) * (PLAZA - 1.2); scene.add(bench(bx, bz, -q - Math.PI / 2)); obstacles.push({ x: bx, z: bz, r: 0.75 }); }
@@ -309,9 +331,11 @@ export function buildTown(scene) {
   for (const [sid, arm, side, t] of LAYOUT) {
     const S = SHOPS.find(s => s.id === sid) || BOARD_SHOP, fr = shopFrame(arm, side, t), f = buildFacade(S);
     f.position.set(fr.cx, 0, fr.cz); f.rotation.y = fr.yaw; scene.add(f); if (f.userData.anim || f.userData.anim2) anims.push(f);
+    if (f.userData.xtree) { f.userData.tick = t => { f.userData.xtree.userData.tick(t); f.userData.xlights.userData.tick(t); }; anims.push(f); }
     const c = Math.cos(fr.yaw), s2 = Math.sin(fr.yaw), dl = f.userData.door;
     const doorPos = [fr.cx + dl[0] * c + dl[1] * s2, fr.cz - dl[0] * s2 + dl[1] * c];
     doors.push({ id: sid, x: doorPos[0], z: doorPos[1], yaw: fr.yaw, fr });
+    if (xmas) { const wr = wreath(0.28); wr.position.set(dl[0], 2.62, dl[1] + 0.12); f.add(wr); }
     obstacles.push({ shop: sid, fr, hw: SHOP_W / 2 + 0.25, hd: SHOP_D / 2 + 0.55 });
     shops.push({ S, fr, facade: f });
     // 가게 옆 골목: 나무 화분 · 울타리 · 덤불 (가게끼리 붙어 보이지 않게)
@@ -324,7 +348,7 @@ export function buildTown(scene) {
     // 끝 막음: 꽃밭 + 울타리 + 표지판
     const L = ARM[arm], ex = ax * (L - 0.6), ez = az * (L - 0.6); scene.add(flowerBed(ex, ez, ax ? 1.1 : RW * 2 + 1, ax ? RW * 2 + 1 : 1.1)); obstacles.push({ x0: ex - (ax ? 0.6 : RW + 0.6), x1: ex + (ax ? 0.6 : RW + 0.6), z0: ez - (ax ? RW + 0.6 : 0.6), z1: ez + (ax ? RW + 0.6 : 0.6) });
     for (const t of [19.25]) { const x = ax * t, z = az * t; // 길 위 가랜드
-      scene.add(bunting([x - az * (RW + 0.35), 3.0, z + ax * (RW + 0.35)], [x + az * (RW + 0.35), 3.0, z - ax * (RW + 0.35)], ['#ff9eb5', '#ffe066', '#9ad7ff', '#a6e3c4', '#cdb4ff'])); }
+      scene.add(bunting([x - az * (RW + 0.35), 3.0, z + ax * (RW + 0.35)], [x + az * (RW + 0.35), 3.0, z - ax * (RW + 0.35)], xmas ? ['#e8323a', '#2f8a4a', '#ffd34d', '#ffffff', '#e8323a'] : ['#ff9eb5', '#ffe066', '#9ad7ff', '#a6e3c4', '#cdb4ff'])); if (xmas) { const sl2 = stringLights([x - az * (RW + 0.35), 2.7, z + ax * (RW + 0.35)], [x + az * (RW + 0.35), 2.7, z - ax * (RW + 0.35)], 16, 0.5); scene.add(sl2); anims.push(sl2); } }
   }
   // 남쪽 입구: 아치 문 + 화분
   { const g = new THREE.Group(); g.position.set(0, 0, ARM.S - 0.4); for (const s of [-1, 1]) { g.add(mk(box(0.5, 3.6, 0.5), LM('#fffaf2'), [s * (RW + 0.45), 1.8, 0])); g.add(mk(box(0.62, 0.2, 0.62), LM('#e9dccb'), [s * (RW + 0.45), 3.65, 0])); scene.add(planterTree(s * (RW + 1.5), ARM.S - 1.4, 1)); obstacles.push({ x: s * (RW + 0.45), z: ARM.S - 0.4, r: 0.4 }, { x: s * (RW + 1.5), z: ARM.S - 1.4, r: 0.55 }); }
@@ -353,6 +377,7 @@ export function buildTown(scene) {
   // 마을 뒤 낮은 언덕 · 멀리 집들 (배경)
   for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2 + 0.2, r = 48; scene.add(mk(sph(9 + (i % 3) * 3, 16, 10), LM(i % 2 ? '#a3d48b' : '#99cd80'), [Math.cos(a) * r, -4, Math.sin(a) * r], [0, 0, 0], [1.6, 0.7, 1.2])); }
   scene.add = _add; liftSigns(scene);
+  XM = false;
   return { obstacles, doors, anims, shops, fadeables };
 }
 
@@ -370,6 +395,7 @@ const INSIDE = {
   s_bags:    { floor: () => woodFloor('#ecd2a8', '#e4c89c', [3, 2]), wall: () => wallpaper('#fff7ea', '#ffe6c0', 'check', [4, 1.4]), base: '#d88a3a' },
   s_interior:{ floor: () => woodFloor('#d9c4a0', '#d0ba94', [3, 2]), wall: () => wallpaper('#f4faf4', '#dcefdc', 'stripe', [4, 1.4]), base: '#4a8a5a' },
   s_emoji:   { floor: () => tiles('#fffbe6', '#fff0b0', 8, [3, 2]), wall: () => wallpaper('#fffdf0', '#fff0a8', 'hearts', [4, 1.4]), base: '#ffc23d' },
+  s_xmas:    { floor: () => woodFloor('#b88a5e', '#a87c52', [3, 2]), wall: () => wallpaper('#fff4ec', '#f2d6c8', 'stripe', [4, 1.4]), base: '#c8323a' },
   s_gacha:   { floor: () => tiles('#ffffff', '#ffe2e2', 8, [3, 2]), wall: () => wallpaper('#fff6f6', '#ffd8d8', 'dots', [4, 1.4]), base: '#e85a5a' },
 };
 export function buildInterior(S, kind) {
@@ -470,6 +496,21 @@ export function buildInterior(S, kind) {
     shelfWall(-hw + 0.24, -1.4, 1.8, 3, Math.PI / 2, ['#ffe7b3', '#c9c9cf', '#ffb3c6', '#a9d6ff']);
     counter(2.7, -hd + 1.4, 2.2); out.staff = [2.7, -hd + 0.82]; out.talk = [2.7, -hd + 2.6]; plant(hw - 0.5, -hd + 0.5);
     for (const p of [[0.6, 0.9], [2.6, 1.1], [-1.4, 0.9], [-0.4, 2.6]]) pedestal(...p);
+  } else if (id === 's_xmas') {
+    // 크리스마스 상점: 벽난로와 양말 · 큰 트리 · 특별 뽑기 기계 · 선물 더미
+    const fp = new THREE.Group(); fp.position.set(-0.8, 0, -hd + 0.3); g.add(fp);
+    fp.add(mk(box(2.0, 1.3, 0.5), LM('#b8573e'), [0, 0.65, 0])); fp.add(mk(box(2.2, 0.12, 0.62), white, [0, 1.36, 0.03])); fp.add(mk(box(1.1, 0.8, 0.1), LM('#2a1a14'), [0, 0.45, 0.22]));
+    for (let i = 0; i < 5; i++) fp.add(mk(sph(0.1 + (i % 2) * 0.04, 8, 6), new THREE.MeshBasicMaterial({ color: ['#ffb347', '#ff7a2a', '#ffd34d'][i % 3] }), [-0.3 + i * 0.15, 0.22 + (i % 2) * 0.08, 0.2]));
+    for (let i = 0; i < 4; i++) { const st = new THREE.Group(); st.position.set(-0.75 + i * 0.5, 1.1, 0.33); st.add(mk(box(0.2, 0.32, 0.08), LM(['#e8323a', '#2f8a4a', '#e8323a', '#2f8a4a'][i]), [0, 0, 0])); st.add(mk(box(0.24, 0.08, 0.1), white, [0, 0.16, 0])); st.add(mk(box(0.16, 0.1, 0.08), LM(['#e8323a', '#2f8a4a', '#e8323a', '#2f8a4a'][i]), [0.06, -0.16, 0])); fp.add(st); }
+    const wr = wreath(0.36); wr.position.set(0, 2.05, 0.08); fp.add(wr);
+    blocks.push({ x0: -1.9, x1: 0.3, z0: -hd, z1: -hd + 0.65 });
+    const tr = xmasTree(2.6); tr.position.set(-hw + 1.0, 0, -hd + 1.0); g.add(tr); out.ticks = [tr]; const pl = presentPile(6, 0.8, 1); pl.position.set(-hw + 1.0, 0, -hd + 1.0); g.add(pl); blocks.push({ x0: -hw, x1: -hw + 2.0, z0: -hd, z1: -hd + 2.0 });
+    GACHA_MACHINES.filter(m => m.where === 'xmas').forEach(M => { const m = buildMachine(M.id, kind); m.position.set(-hw + 0.55, 0, 1.3); m.rotation.y = Math.PI / 2; m.scale.setScalar(0.95); g.add(m); out.machines.push(m); blocks.push({ x0: -hw, x1: -hw + 0.95, z0: 0.85, z1: 1.75 }); });
+    counter(2.7, -hd + 1.4, 2.2); out.staff = [2.7, -hd + 0.82]; out.talk = [2.7, -hd + 2.6];
+    rug(0.4, 1.4, 2.2, 1.2, '#f2d0c8');
+    add(mk(new THREE.PlaneGeometry(2.6, 0.45), new THREE.MeshBasicMaterial({ transparent: true, map: signTex('12월 25일까지 한정!', '#c8323a', '#fff', 640, 112, 54) }), [2.6, 2.45, -hd + 0.03]));
+    const ls = stringLights([-hw + 0.2, IH - 0.35, -hd + 0.05], [hw - 0.2, IH - 0.35, -hd + 0.05], 22, 0.3); g.add(ls); out.ticks.push(ls);
+    for (const p of [[0.6, 0.6], [2.4, 0.9], [-1.4, 0.9], [-0.4, 2.5], [1.6, 2.6]]) pedestal(...p);
   } else if (id === 's_gacha') {
     // 뽑기방: 뒷벽에 4대, 왼쪽 벽에 2대 · 동전 교환기 · 네온 · 벤치
     const spots = [[-3.3, -hd + 0.55, 0], [-2.1, -hd + 0.55, 0], [-0.9, -hd + 0.55, 0], [0.3, -hd + 0.55, 0], [-hw + 0.55, -0.6, Math.PI / 2], [-hw + 0.55, 0.65, Math.PI / 2]];

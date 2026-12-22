@@ -1,3 +1,4 @@
+import { xmasShopOpen } from './theme.js';
 // 상점가 아이템 목록 — 상점 · 가챠머신 · 아이템(모양 정보 look 포함)
 // rarity: common(일반) · rare(레어) · legend(전설) / show: 매장에 진열(1) · 카탈로그만(0)
 // 가격: 상점 랜덤 1회 = price 멸치, 5연뽑 = price×4 / 확정 구매: 일반 = price×2 멸치, 레어 = price 황금멸치, 전설 = price×2 황금멸치
@@ -13,6 +14,7 @@ export const SHOPS = [
   { id: 's_bags', name: '메고메고 가방점', kind: '가방점', price: 5, npc: { kind: 'calico', wear: ['b_chick'] }, ask: '아무 가방이나 주세요!', reply: '메고메고 가자냥!', color: '#ffd59a', sign: '#7a4a1a' },
   { id: 's_interior', name: '아늑방 인테리어', kind: '인테리어샵', price: 8, npc: { kind: 'gray', wear: ['o_apron'] }, ask: '아무 방이나 꾸며주세요!', reply: '아늑하게 꾸며줄게냥', color: '#d8ecd8', sign: '#2a5a3a' },
   { id: 's_emoji', name: '말랑 이모티콘', kind: '이모티콘샵', price: 2, npc: { kind: 'siamese', wear: ['a_headphones2'] }, ask: '아무 스티커나 주세요!', reply: '말랑한 걸로 줄게냥', color: '#fff0a8', sign: '#7a5a1a' },
+  { id: 's_xmas', name: '산타냥 크리스마스 상점', kind: '크리스마스샵', price: 6, limited: true, npc: { kind: 'yellow', wear: ['o_santa', 'o_santahat', 'x_beard'] }, ask: '크리스마스 선물 아무거나 주세요!', reply: '메리 크리스마스다냥~!', color: '#e8484f', sign: '#ffffff' },
   { id: 's_gacha', name: '뽑기방 냥냥', kind: '가챠샵', price: 4, npc: { kind: 'black', wear: ['o_cap', 'o_apron_pink'] }, ask: '', reply: '손잡이를 돌려봐냥!', color: '#ffb0b0', sign: '#6a2a2a' },
 ];
 
@@ -24,6 +26,7 @@ export const GACHA_MACHINES = [
   { id: 'g_store', name: '편의점 미니어처 키링', where: 'gacha', price: 4, color: '#6ab8ff' },
   { id: 'g_stat', name: '문구 미니 키링', where: 'gacha', price: 4, color: '#c79bff' },
   { id: 'g_retro', name: '레트로 게임 키링', where: 'gacha', price: 4, color: '#ff7a6b' },
+  { id: 'g_xmas', name: '크리스마스 특별 뽑기', where: 'xmas', price: 5, color: '#2f8a4a', limited: true },
   { id: 'r_pen', name: '필기구 뽑기', where: 'cafe library study', price: 4, color: '#ffd25a' },
   { id: 'r_book', name: '책 뽑기', where: 'cafe library study', price: 4, color: '#7fb3e8' },
   { id: 'r_sleeve', name: '컵홀더 뽑기', where: 'cafe', price: 4, color: '#c9a27a' },
@@ -103,7 +106,6 @@ const RAW = {
     ['o_padding', '롱패딩', R, 1, '무릎까지 오는 검정 롱패딩', { d: 'padding', c: '#2a2a30' }],
     ['o_apron', '카페 앞치마', C, 0, '초록 카페 앞치마', { d: 'apron', c: '#2e7a4a' }],
     ['o_apron_pink', '분홍 앞치마', C, 0, '분홍 앞치마', { d: 'apron', c: '#ff8fc0' }],
-    ['o_santa', '산타 옷', L, 1, '빨간 산타 옷 (겨울 한정)', { d: 'santa', c: '#d83a3a', c2: '#ffffff' }],
   ]],
   s_pajama: ['outfit', [
     ['o_frog', '개구리 동물잠옷', L, 1, '초록 개구리 후드 잠옷, 후드에 눈 두 개', { d: 'onesie', a: 'frog', c: '#9ad46a', c2: '#e8f6c8' }],
@@ -124,7 +126,6 @@ const RAW = {
     ['o_straw', '밀짚모자', C, 0, '리본 달린 밀짚모자', { hat: 'straw', c: '#e8c87a', c2: '#e84a5a' }],
     ['o_cap', '야구모자', C, 0, '파란 야구모자', { hat: 'cap', c: '#3a6ad8' }],
     ['o_bucket', '버킷햇', C, 0, '체크 버킷햇 (귀가 쏙)', { hat: 'bucket', c: '#e8dcc8', c2: '#c86a5a' }],
-    ['o_santahat', '산타 모자', R, 0, '방울 달린 산타 모자', { hat: 'santa' }],
     ['o_gradcap', '학사모', L, 1, '술 달린 학사모 (합격 기원)', { hat: 'grad' }],
     ['o_earmuff', '털 귀마개', R, 0, '하얀 털 귀마개', { hat: 'earmuff', c: '#fbf8f4' }],
     ['o_scarf_check', '체크 목도리', C, 0, '빨간 체크 목도리', { neck: 'scarf', c: '#d8404a', c2: '#2e2a3a' }],
@@ -156,8 +157,6 @@ const RAW = {
     ['bg_sakura', '벚꽃 창가', R, 1, '창밖 벚꽃이 날림 (봄)', { bg: 'sakura' }],
     ['bg_beach', '여름 바다 테라스', R, 0, '파란 바다가 보이는 테라스', { bg: 'beach' }],
     ['bg_autumn', '가을 단풍 창가', C, 0, '창밖 단풍잎', { bg: 'autumn' }],
-    ['bg_snow', '눈 오는 밤', R, 0, '창밖 눈, 따뜻한 조명 (겨울)', { bg: 'snow' }],
-    ['bg_xmas', '크리스마스 거실', L, 1, '트리와 선물 상자', { bg: 'xmas' }],
     ['bg_rooftop', '별 보는 옥상', L, 1, '밤하늘 별과 망원경', { bg: 'rooftop' }],
     ['bg_space', '우주선 방', L, 0, '창밖 지구가 보이는 우주선', { bg: 'space' }],
     ['bg_aqua', '아쿠아리움 방', L, 0, '벽이 전부 수족관', { bg: 'aqua' }],
@@ -237,7 +236,7 @@ const RAW = {
   ]],
   r_sleeve: ['sleeve', [
     ['sl_kraft', '크라프트 슬리브', C, 0, '기본 갈색 종이', { c: '#c9a27a' }], ['sl_check', '체크 슬리브', C, 0, '빨간 체크', { c: '#e85a5a', pat: 'check' }],
-    ['sl_sakura', '벚꽃 슬리브', C, 0, '분홍 벚꽃 무늬', { c: '#ffc4d6', pat: 'dots' }], ['sl_xmas', '크리스마스 슬리브', R, 0, '트리 무늬', { c: '#3a8a5a', pat: 'stripe' }],
+    ['sl_sakura', '벚꽃 슬리브', C, 0, '분홍 벚꽃 무늬', { c: '#ffc4d6', pat: 'dots' }],
     ['sl_paw', '고양이 발 실리콘', R, 0, '말랑 발바닥 홀더', { c: '#ffb8d0', paw: 1 }], ['sl_knit', '니트 컵워머', R, 0, '뜨개 컵워머', { c: '#e8dcc8', pat: 'knit' }],
     ['sl_leather', '가죽 홀더', R, 0, '갈색 가죽 손잡이', { c: '#8a5a3a', handle: 1 }], ['sl_gold', '금박 슬리브', L, 0, '반짝 금박', { c: '#ffd34d', shine: 1 }],
   ]],
@@ -251,12 +250,54 @@ const RAW = {
 
 export const ITEMS = [];
 for (const [src, [type, rows]] of Object.entries(RAW)) for (const [id, name, rarity, show, desc, look] of rows) ITEMS.push({ id, type, src, name, rarity, show: !!show, desc, look });
+// 크리스마스 한정 (12/25까지만 살 수 있음 · 산 건 보관함에 계속 남음) — [종류, id, 이름, 등급, 진열, 설명, look]
+const XMAS_RAW = {
+  s_xmas: [
+    ['hat', 'o_santahat', '산타 모자', R, 1, '방울 달린 산타 모자', { hat: 'santa' }],
+    ['hat', 'x_elfhat', '엘프 모자', R, 1, '끝에 금방울 달린 초록 엘프 모자', { hat: 'santa', c: '#2f8a4a', c2: '#d83a3a', tip: 'bell' }],
+    ['hat', 'x_antler', '루돌프 뿔 머리띠', L, 1, '나뭇가지 뿔과 호랑가시 잎', { hat: 'antler' }],
+    ['hat', 'x_snowbeanie', '눈꽃 니트 비니', C, 0, '하얀 눈꽃 줄무늬 비니', { hat: 'beanie', c: '#ffffff', c2: '#8fbfee' }],
+    ['hat', 'x_scarf', '크리스마스 목도리', C, 0, '빨강·초록 체크 목도리', { neck: 'scarf', c: '#c8323a', c2: '#2f7a46' }],
+    ['hair', 'x_treehair', '트리 업스타일', L, 0, '초록 올림머리에 금별 장식', { s: 'starup', c: '#2f8a4a', c2: '#ffd34d' }],
+    ['hair', 'x_candyhair', '캔디케인 트윈테일', L, 0, '사탕처럼 새빨간 롱 트윈테일', { s: 'twintail', c: '#e8323a', c2: '#ffffff' }],
+    ['hair', 'x_snowhair', '눈송이 화이트 롱', R, 0, '눈처럼 하얀 긴 생머리', { s: 'long', c: '#f2f6ff' }],
+    ['hair', 'x_santacurl', '산타 할아버지 뽀글', C, 0, '하얗게 뽀글뽀글한 파마', { s: 'perm', c: '#f6f4f0' }],
+    ['acc', 'x_beard', '산타 수염', R, 1, '복슬복슬 하얀 산타 수염', { k: 'beard' }],
+    ['acc', 'x_rednose', '루돌프 빨간 코', C, 0, '반짝이는 빨간 코', { k: 'rednose' }],
+    ['acc', 'x_holly', '호랑가시 핀', C, 0, '초록 잎에 빨간 열매', { k: 'holly' }],
+    ['acc', 'x_canepin', '지팡이사탕 핀', C, 0, '빨강·하양 사탕 지팡이', { k: 'canepin' }],
+    ['acc', 'x_snowpin', '눈꽃 핀', R, 0, '반짝 하늘색 눈송이', { k: 'snowpin', c: '#bfe3ff' }],
+    ['acc', 'x_ornament_ear', '오너먼트 귀걸이', C, 0, '빨간 트리 장식 방울', { k: 'earring', c: '#e8323a' }],
+    ['outfit', 'o_santa', '산타 옷', L, 1, '빨간 산타 옷', { d: 'santa', c: '#d83a3a', c2: '#ffffff' }],
+    ['outfit', 'x_elf', '엘프 옷', R, 0, '초록 엘프 옷', { d: 'santa', c: '#2f8a4a', c2: '#ffffff' }],
+    ['outfit', 'x_rudolph', '루돌프 잠옷', L, 0, '뿔 달린 갈색 루돌프 후드 잠옷', { d: 'onesie', a: 'rudolph', c: '#a8744a', c2: '#f2dcc0' }],
+    ['bg', 'bg_xmas', '크리스마스 거실', L, 0, '트리와 선물 상자', { bg: 'xmas' }],
+    ['bg', 'bg_snow', '눈 오는 밤', R, 0, '창밖 눈, 따뜻한 조명', { bg: 'snow' }],
+    ['sleeve', 'sl_xmas', '크리스마스 슬리브', R, 0, '트리 무늬', { c: '#3a8a5a', pat: 'stripe' }],
+    ['sleeve', 'x_sl_cane', '사탕 줄무늬 슬리브', C, 0, '빨강 사탕 줄무늬', { c: '#e8323a', pat: 'stripe' }],
+  ],
+  g_xmas: [
+    ['key', 'x_k_cane', '지팡이사탕 키링', C, 0, '빨강·하양 사탕', { k: 'cane' }],
+    ['key', 'x_k_ginger', '진저브레드 키링', C, 0, '단추 달린 생강쿠키', { k: 'ginger' }],
+    ['key', 'x_k_snowman', '눈사람 키링', C, 0, '모자 쓴 눈사람', { k: 'snowman' }],
+    ['key', 'x_k_gift', '선물상자 키링', C, 0, '금리본 선물상자', { k: 'gift' }],
+    ['key', 'x_k_sock', '크리스마스 양말 키링', R, 0, '선물 넣는 빨간 양말', { k: 'sock' }],
+    ['key', 'x_k_rudolph', '루돌프 키링', R, 0, '빨간 코 루돌프 얼굴', { k: 'rudolph' }],
+    ['key', 'x_k_globe', '스노우볼 키링', L, 0, '안에 트리가 든 스노우볼', { k: 'globe' }],
+    ['fig', 'x_f_snowman', '눈사람 피규어', C, 0, '목도리 두른 눈사람', { f: 'xmas', d: 'snowman' }],
+    ['fig', 'x_f_tree', '미니 트리 피규어', C, 0, '별 달린 작은 트리', { f: 'xmas', d: 'tree' }],
+    ['fig', 'x_f_house', '과자집 피규어', R, 0, '눈 덮인 생강쿠키 집', { f: 'xmas', d: 'house' }],
+    ['fig', 'x_f_santa', '산타냥 피규어', R, 0, '산타 모자 쓰고 선물 든 고양이', { f: 'cat', kind: 'yellow', prop: 'santa' }],
+    ['fig', 'x_f_sleigh', '썰매 탄 고양이 피규어', L, 0, '선물 싣고 썰매 탄 고양이', { f: 'xmas', d: 'sleigh' }],
+  ],
+};
+for (const [src, rows] of Object.entries(XMAS_RAW)) for (const [type, id, name, rarity, show, desc, look] of rows) ITEMS.push({ id, type, src, name, rarity, show: !!show, desc, look, limited: true });
 export const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
 // 장착 자리: 같은 자리에는 하나만
 export const SLOT_OF = it => it.type === 'hair' ? 'hair' : it.type === 'bag' ? 'bag'
   : it.type === 'outfit' ? (it.look.hat ? 'hat' : 'outfit')
   : it.type === 'hat' ? (it.look.neck ? 'neck' : 'hat')
-  : it.type === 'acc' ? ({ glasses: 'face', shades: 'face', monocle: 'face', blush: 'cheek', bandage: 'cheek', earring: 'earring', choker: 'neck', halo: 'halo', crown: 'hat', tiara: 'hat', flower_crown: 'hat', headphones: 'hat', sprout: 'top' })[it.look.k] || 'pin'
+  : it.type === 'acc' ? ({ glasses: 'face', shades: 'face', monocle: 'face', blush: 'cheek', bandage: 'cheek', earring: 'earring', choker: 'neck', halo: 'halo', crown: 'hat', tiara: 'hat', flower_crown: 'hat', headphones: 'hat', sprout: 'top', beard: 'beard', rednose: 'nose' })[it.look.k] || 'pin'
   : it.type;
 export const WEARABLE = new Set(['hair', 'hat', 'outfit', 'bag', 'acc']);
 export const SHOP_OF = id => SHOPS.find(s => s.id === ITEM[id]?.src) || null;
@@ -269,6 +310,7 @@ export const SHOP_MACHINES = [
 // 확정 구매 가격: 일반 = 랜덤가×2 멸치, 레어 = 랜덤가 황금멸치, 전설 = 랜덤가×2 황금멸치
 export function buyPrice(id) {
   const it = ITEM[id]; if (!it || it.src.startsWith('r_')) return null;
+  if (it.limited && !xmasShopOpen()) return null;   // 크리스마스 한정: 기간이 지나면 못 삼 (가진 건 그대로)
   const base = (SHOPS.find(s => s.id === it.src) || GACHA_MACHINES.find(m => m.id === it.src)).price;
   return it.rarity === 'common' ? { currency: 'melchi', price: base * 2 } : { currency: 'gold', price: it.rarity === 'rare' ? base : base * 2 };
 }

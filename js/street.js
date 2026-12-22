@@ -1,6 +1,8 @@
 // 상점가 (3D 마을) — 십자 길 · 분수 광장 · 가게 11곳. 가게 문으로 들어가면 가게 안(공부방의 1/2 크기)으로 이동.
 // 친구를 초대하면 최대 8명이 같은 상점가를 함께 구경 (위치·가게 안팎이 실시간으로 보임)
 import { makeSitPrompt } from './sitprompt.js';
+import { xmasOn } from './theme.js';
+import { snowfall } from './xmas3d.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeCamRig, boxReach, rayReach } from './camrig.js';
@@ -37,7 +39,7 @@ export async function enterStreet(app, ctx, hostId) {
   // 마을
   {
     const scene = new THREE.Scene(); scene.background = new THREE.Color('#c4e6ff'); scene.fog = new THREE.Fog('#c4e6ff', 55, 110); lights(scene, false);
-    const T = buildTown(scene);
+    const XMAS = xmasOn(); const T = buildTown(scene, { xmas: XMAS });
     const { RW, SIDE, PLAZA, ARM } = TOWN;
     const TB = [-ARM.W - 3, ARM.E + 3, -ARM.N - 3, ARM.S + 2.5];   // 걸을 수 있는 바깥 경계
     const toLocal = (fr, x, z) => { const dx = x - fr.cx, dz = z - fr.cz, c = Math.cos(fr.yaw), s = Math.sin(fr.yaw); return [dx * c - dz * s, dx * s + dz * c]; };
@@ -61,6 +63,13 @@ export async function enterStreet(app, ctx, hostId) {
         benchSeats.push({ x, z, y: 0.47, yaw: ry, ax: x + fx * 0.75, az: z + fz * 0.75, bench: true, i }); }
       const i0 = benchSeats.length - 2; b.traverse(o => { if (o.isMesh) o.userData.benchSeat = i0 + 1; }); });
     maps.town = { scene, walkable, doors: T.doors, benchSeats, anims: T.anims, shops: T.shops, fadeables: T.fadeables, bounds: TB, cats: new Set(), cell: 0.4, far: [TB[0] + 1.3, TB[1] - 1.3, TB[2] + 1.3, TB[3] - 1.0] };
+    if (XMAS) {   // 크리스마스: 상점가엔 늘 눈 · 썰매에 앉은 산타냥 · 트리 앞 엘프냥 둘
+      const sn = snowfall(1600, 36, 14); scene.add(sn); maps.town.snow = sn;
+      const santa = new Cat('gray'); santa.setScale(CAT_SCALE * 1.05); santa.equip(['o_santa', 'o_santahat', 'x_beard']); scene.add(santa.root); santa.sit({ x: 7.2, z: 12.55, y: 0.92, yaw: Math.PI, props: false }); maps.town.cats.add(santa);
+      const elves = [['calico', 1.9, 3.3], ['siamese', -0.9, 3.5]].map(([k, x, z]) => { const e = new Cat(k); e.setScale(CAT_SCALE); e.equip(['x_elf', 'x_elfhat']); e.root.position.set(x, 0, z); e.root.rotation.y = Math.atan2(x, z); scene.add(e.root); maps.town.cats.add(e); return e; });
+      T.obstacles.push({ x: 1.9, z: 3.3, r: 0.35 }, { x: -0.9, z: 3.5, r: 0.35 });
+      maps.town.xnpc = { santa, elves, t: 3 };
+    }
   }
   // 가게 안 (처음 들어갈 때 만듦)
   function interior(sid) {
@@ -369,6 +378,9 @@ export async function enterStreet(app, ctx, hostId) {
     for (const P of peers.values()) { const J0 = P.jp; if (!J0 || !J0.air) continue; J0.y += J0.vy * dt - 0.5 * JG * dt * dt; J0.vy -= JG * dt; if (J0.y <= 0 && J0.vy <= 0) { J0.y = 0; J0.air = false; } if (P.cat.mode !== 'sit') P.cat.root.position.y = J0.y; }
     updateSitPrompt();
     M.scene.traverse(o => { if (o.userData.spin && o.userData.display) o.userData.spin.rotation.y += dt * 0.8; });
+    if (cur === 'town' && M.snow) M.snow.userData.update(dt, camera.position);
+    if (cur === 'town' && M.xnpc) { const X = M.xnpc; X.t -= dt; if (X.t <= 0) { X.t = 4 + Math.random() * 4; const e = X.elves[Math.floor(Math.random() * 2)]; e.wave(1.4); if (Math.random() < 0.45) say(e.root, ['메리 크리스마스다냥!', '선물 받으러 왔냥?', '크리스마스 상점도 들러보라냥~', '눈이 펑펑 온다냥!'][Math.floor(Math.random() * 4)], 2200, true); if (Math.random() < 0.3) { X.santa.wave(1.2); say(X.santa.root, '호호호~ 공부 열심히 하면 선물 줄게냥!', 2400, true); } } }
+    if (M.interior && M.I && M.I.ticks) for (const a of M.I.ticks) a.userData.tick(T);
     if (cur === 'town') for (const a of M.anims) { a.userData.tick && a.userData.tick(T); if (a.userData.anim) a.userData.anim.userData.spin.rotation.y += dt * 2; if (a.userData.anim2) a.userData.anim2.rotation.y += dt * 0.8; }
     if (play) play.tick(dt);
     else if (window.__freeCam) { camera.lookAt(controls.target); }   // 검수용 자유 카메라

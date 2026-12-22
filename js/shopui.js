@@ -43,7 +43,7 @@ export async function catalogModal(srcs, ctx, title) {
     for (const it of itemsOf(tab).sort((a, b) => ['common', 'rare', 'legend'].indexOf(a.rarity) - ['common', 'rare', 'legend'].indexOf(b.rarity))) {
       const P = buyPrice(it.id), own = inv.has(it.id);
       grid.append(h('button', { class: 'cat-it ' + it.rarity + (own ? ' own' : ''), onclick: () => detail(it) }, iconImg(it.id, kind, 120), badge(it.rarity), h('b', {}, it.name),
-        own ? h('small', { class: 'own-tag' }, '가지고 있음') : P ? h('small', { class: 'price' }, cur(P.currency), ' ' + P.price) : h('small', { class: 'muted' }, '뽑기로만')));
+        own ? h('small', { class: 'own-tag' }, '가지고 있음') : P ? h('small', { class: 'price' }, cur(P.currency), ' ' + P.price) : h('small', { class: 'muted' }, it.limited ? '판매 종료' : '뽑기로만'), it.limited ? h('span', { class: 'xmas-tag' }, '한정') : null));
     }
     body.append(grid);
   };
@@ -58,7 +58,7 @@ export function itemDetail(id, ctx, { owned = false, onBought } = {}) {
   const stage = h('div', { class: 'try-stage' });
   const body = h('div', { class: 'list' }, wear ? stage : h('div', { class: 'try-ico' }, iconImg(id, kind, 220)),
     h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, badge(it.rarity), h('b', { style: { fontSize: '18px' } }, it.name)),
-    h('p', { class: 'muted', style: { margin: 0 } }, `${TYPE_LABEL[it.type] || ''} · ${it.desc}`));
+    h('p', { class: 'muted', style: { margin: 0 } }, `${TYPE_LABEL[it.type] || ''} · ${it.desc}`), it.limited ? h('p', { class: 'xmas-note' }, '크리스마스 한정 · 12월 25일까지만 판매') : null);
   let st = null;
   const close = () => { st && st.dispose(); };
   const m = modal(null, body, { onClose: close });
@@ -71,7 +71,7 @@ export function itemDetail(id, ctx, { owned = false, onBought } = {}) {
     updateWallet(r.melchi, r.gold); await ctx.refreshMe(); toast(`${it.name} 샀어!`, 'good'); completeToast(r.complete); onBought && onBought(); m.close(); close();
     if (wear) resultsModal([{ item: id, dup: false, gold: 0 }], ctx, '새 아이템!');
   } }, '사기 ', cur(P.currency), ' ' + P.price));
-  else btns.append(h('p', { class: 'muted', style: { margin: 0 } }, '이건 가챠머신에서만 나와'));
+  else btns.append(h('p', { class: 'muted', style: { margin: 0 } }, it.limited ? '크리스마스 한정 판매가 끝났어 (가진 건 그대로 남아)' : '이건 가챠머신에서만 나와'));
   btns.append(h('button', { class: 'btn ghost', onclick: () => { m.close(); close(); } }, '닫기'));
   body.append(btns);
   return m;

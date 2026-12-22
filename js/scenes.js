@@ -363,7 +363,9 @@ export function makeNav(bounds, obstacles, cell = 0.25) {
     if (blocked[key(...toC(to[0], to[1]))] === 0) out[out.length - 1] = [to[0], to[1]];
     return out;
   }
-  return { path, free: (x, z) => free(...toC(x, z)) };
+  // 나중에 놓는 물건(크리스마스 트리 등) 자리 막기
+  const block = (bx, bz, br) => { for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * cell, z = z0 + j * cell; if (Math.hypot(x - bx, z - bz) < br + R) blocked[i + j * nx] = 1; } };
+  return { path, free: (x, z) => free(...toC(x, z)), block };
 }
 // 공부방 가챠머신 자리 (필기구 · 책 · 컵홀더 · 이어폰)
 const MACH_HALF = [0.36, 0.3];

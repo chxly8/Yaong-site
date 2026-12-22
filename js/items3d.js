@@ -315,11 +315,23 @@ function hatParts(look, over) {
   }
   if (['straw', 'bucket', 'cap', 'grad'].includes(k)) for (const sx of [-1, 1]) g.add(mk(Gs.tor(0.19, 0.035, Math.PI * 2, 8, 24), clothMat({ c: k === 'grad' ? '#2c2f45' : c }), [sx * 0.345, (k === 'grad' ? 1.98 : 1.84) + lift, -0.06], [Math.PI / 2, 0, -sx * 0.1], [1, 0.62, 1]));
   if (k === 'capsule') { g.add(shellMesh('capsule' + over, 'head', beanieSDF(ov, 1.58), clothMat({ c, des: 20 }))); }
-  if (k === 'santa') {
-    g.add(shellMesh('beanie_s' + over, 'head', beanieSDF(ov, 1.6), clothMat({ c: '#d83a3a' })));
-    g.add(mk(taperTube([[0, 1.96 + lift, -0.12], [0.08, 2.24 + lift, -0.24], [0.36, 2.34 + lift, -0.3], [0.62, 2.12 + lift, -0.3]], 0.24, 0.05, 30, 14), clothMat({ c: '#d83a3a' })));
-    g.add(mk(Gs.sph(0.1), clothMat({ c: '#ffffff', pat: PATS.fluffy }), [0.64, 2.06 + lift, -0.3]));
-    g.add(shellMesh('santatrim' + over, 'head', (x, y, z, h, e) => smax(shell(HE(h, e), 0.01 + ov, 0.13 + ov), Math.abs(y - 1.66) - 0.07, 0.015), clothMat({ c: '#ffffff', pat: PATS.fluffy })));
+  if (k === 'santa') {   // 산타 모자 · 엘프 모자 (색과 끝 장식만 다름)
+    const hc = look.c || '#d83a3a', tc = look.c2 || '#ffffff', elf = look.tip === 'bell';
+    g.add(shellMesh('beanie_s' + over, 'head', beanieSDF(ov, 1.6), clothMat({ c: hc })));
+    g.add(mk(taperTube(elf ? [[0, 1.96 + lift, -0.12], [0.06, 2.34 + lift, -0.2], [0.3, 2.6 + lift, -0.28], [0.6, 2.5 + lift, -0.3], [0.74, 2.3 + lift, -0.3]] : [[0, 1.96 + lift, -0.12], [0.08, 2.24 + lift, -0.24], [0.36, 2.34 + lift, -0.3], [0.62, 2.12 + lift, -0.3]], 0.24, elf ? 0.05 : 0.05, 30, 14), clothMat({ c: hc })));
+    if (elf) { const b = new THREE.Group(); b.position.set(0.76, 2.2 + lift, -0.3); b.add(mk(Gs.sph(0.085), T(0xffd34d))); b.add(mk(Gs.tor(0.06, 0.012, Math.PI * 2, 6, 16), T(0xc9a227), [0, -0.03, 0], [Math.PI / 2, 0, 0])); b.add(mk(Gs.sph(0.02), T('#5a4a20'), [0, -0.05, 0.06])); g.add(b); }
+    else g.add(mk(Gs.sph(0.1), clothMat({ c: '#ffffff', pat: PATS.fluffy }), [0.64, 2.06 + lift, -0.3]));
+    g.add(shellMesh('santatrim' + tc + over, 'head', (x, y, z, h, e) => smax(shell(HE(h, e), 0.01 + ov, 0.13 + ov), Math.abs(y - 1.66) - 0.07, 0.015), clothMat({ c: tc, pat: elf ? PATS.knit : PATS.fluffy })));
+  }
+  if (k === 'antler') {   // 루돌프 뿔 머리띠
+    const band = T('#c8323a'), br = T('#8a5a3a'); const pts = []; for (let i = 0; i <= 24; i++) { const a = 0.15 + i / 24 * (Math.PI - 0.3); const p = headArcX(Math.cos(a) * 0.82, 0.12, 0.03 + ov); if (p) pts.push([p.x, p.y, p.z]); }
+    if (pts.length > 3) g.add(mk(taperTube(pts, 0.032, 0.032, 40, 8), band));
+    for (const s of [-1, 1]) { const p = headArcX(s * 0.3, 0.12, 0.05 + ov) || new THREE.Vector3(s * 0.3, 1.8, 0.12); const x = p.x, y = p.y, z = p.z;
+      g.add(mk(taperTube([[x, y, z], [x + s * 0.06, y + 0.2, z - 0.02], [x + s * 0.16, y + 0.38, z - 0.06], [x + s * 0.2, y + 0.52, z - 0.1]], 0.045, 0.025, 20, 8), br));
+      g.add(mk(taperTube([[x + s * 0.08, y + 0.24, z - 0.03], [x + s * 0.2, y + 0.3, z - 0.02], [x + s * 0.28, y + 0.38, z - 0.02]], 0.028, 0.018, 12, 6), br));
+      g.add(mk(taperTube([[x + s * 0.15, y + 0.38, z - 0.06], [x + s * 0.05, y + 0.48, z - 0.08], [x + s * 0.02, y + 0.56, z - 0.1]], 0.024, 0.016, 12, 6), br));
+      g.add(mk(Gs.sph(0.05), T('#2f8a4a'), [x - s * 0.02, y + 0.03, z + 0.03], [0, 0, 0], [1.2, 0.5, 0.8])); }
+    g.add(mk(Gs.sph(0.035), T('#e8323a'), [0, (headArcX(0, 0.12, 0.05 + ov) || { y: 1.85 }).y + 0.02, 0.14]));
   }
   if (k === 'grad') {
     g.add(shellMesh('gradc2' + over, 'head', crown(1.58 + lift, 0.06, 0.66), clothMat({ c: '#2c2f45' })));
@@ -380,7 +392,7 @@ function outfitParts(look, over) {
 }
 const ONESIE = {
   frog: { round: 2 }, bear: { round: 1, ear: '#e8cfae' }, bunny: { round: 2 }, dino: { round: 2 }, penguin: { round: 2 }, chick: { round: 2 },
-  shark: { round: 2 }, sheep: { round: 1, pat: 'fluffy' }, panda: { round: 1, ear: '#2a2a2e' }, strawberry: { round: 2, pat: 'seeds' },
+  shark: { round: 2 }, sheep: { round: 1, pat: 'fluffy' }, rudolph: { round: 1, ear: '#e8cfae' }, panda: { round: 1, ear: '#2a2a2e' }, strawberry: { round: 2, pat: 'seeds' },
 };
 function onesieExtras(A, c, c2, ov) {
   const g = new THREE.Group(), m = clothMat({ c }), m2 = clothMat({ c: c2 });
@@ -394,6 +406,11 @@ function onesieExtras(A, c, c2, ov) {
   if (A === 'penguin') g.add(mk(Gs.cone(0.12, 0.2, 3), T('#ffb03c'), [0, 1.8, 0.66], [Math.PI / 2, 0, 0]));
   if (A === 'shark') { const p = headArc(0, 1.9, 0.1 + ov) || new THREE.Vector3(0, 1.9, -0.3); g.add(mk(Gs.cone(0.14, 0.34, 4), m, [p.x, p.y + 0.12, p.z - 0.02], [-0.35, 0, 0], [0.4, 1, 1.4])); for (let i = 0; i < 9; i++) { const a = Math.PI * (0.18 + 0.64 * i / 8); g.add(mk(Gs.cone(0.04, 0.08, 3), T('#ffffff'), [Math.cos(a) * 0.68, 1.31 + Math.sin(a) * 0.42, 0.56 - Math.abs(Math.cos(a)) * 0.12], [0, 0, Math.PI + a - Math.PI / 2])); } }
   if (A === 'strawberry') { const p = top(0, -0.05, 0.12); for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; g.add(mk(Gs.sph(0.1), T('#4fa84a'), [p.x + Math.sin(a) * 0.13, p.y + 0.02, p.z + Math.cos(a) * 0.13], [0, a, 0.9], [0.5, 0.15, 1.1])); } g.add(mk(Gs.cyl(0.02, 0.03, 0.12, 6), T('#3a7a3a'), [p.x, p.y + 0.08, p.z])); }
+  if (A === 'rudolph') { const br = T('#6a4226');   // 루돌프 잠옷: 후드 위 뿔 + 빨간 코 방울
+    for (const s of [-1, 1]) { const p = top(s * 0.22, -0.12, 0.1); const x = p.x, y = p.y, z = p.z;
+      g.add(mk(taperTube([[x, y - 0.02, z], [x + s * 0.06, y + 0.22, z - 0.02], [x + s * 0.18, y + 0.4, z - 0.06], [x + s * 0.24, y + 0.54, z - 0.1]], 0.05, 0.028, 20, 8), br));
+      g.add(mk(taperTube([[x + s * 0.09, y + 0.26, z - 0.03], [x + s * 0.22, y + 0.32, z - 0.02], [x + s * 0.3, y + 0.42, z - 0.02]], 0.03, 0.02, 12, 6), br)); }
+    const n = top(0, 0.42, 0.1); g.add(mk(Gs.sph(0.08), new THREE.MeshToonMaterial({ color: '#ff3a3a', emissive: '#7a0000' }), [n.x, n.y + 0.02, n.z + 0.05])); }
   if (A === 'bear' || A === 'panda' || A === 'sheep') { /* 둥근 귀는 후드 모양으로 */ }
   if (A === 'panda') for (const s of [-1, 1]) g.add(mk(Gs.sph(0.1), T('#2a2a2e'), [s * 0.5, 1.62, 0.5], [0, 0, s * 0.5], [1.2, 0.7, 0.3]));
   return g;
@@ -413,6 +430,17 @@ function accParts(look, over) {
   const g = new THREE.Group(), k = look.k, c = look.c, ov = over ? over * 0.93 : 0;
   const pinAt = (obj, ang = -0.75, y = 1.68) => { const p = onHead(ang, y, 0.03 + ov); obj.position.copy(p); obj.scale.multiplyScalar(1.6); obj.lookAt(p.clone().multiplyScalar(2).setY(p.y + 0.3)); g.add(obj); };
   if (k === 'heart_pin') pinAt(heart(0.08, c));
+  if (k === 'beard') {   // 산타 수염: 콧수염 + 볼에서 턱까지 덮는 하얀 털
+    const m = clothMat({ c: '#fbfbf8', pat: PATS.fluffy });
+    for (const s of [-1, 1]) { const p = onHead(s * 0.2, 1.2, 0.03); g.add(mk(Gs.sph(0.12), m, [p.x + s * 0.07, p.y - 0.01, p.z + 0.03], [0, 0, s * 0.3], [1.4, 0.62, 0.75])); }
+    for (let i = 0; i < 9; i++) { const a = -0.95 + i / 8 * 1.9, yy = 1.1 - Math.cos(a) * 0.12; const p = onHead(a, Math.max(1.04, yy + 0.04), 0.02); g.add(mk(Gs.sph(0.15 - Math.abs(a) * 0.04), m, [p.x, p.y - 0.02, p.z - 0.02], [0, 0, 0], [1, 1.15, 0.8])); }
+    for (let i = 0; i < 4; i++) { const a = -0.45 + i * 0.3; const p = onHead(a, 1.02, 0.06); g.add(mk(Gs.sph(0.12), m, [p.x, p.y - 0.18, p.z + 0.02], [0, 0, 0], [1, 1.3, 0.75])); }
+    g.add(mk(Gs.sph(0.12), m, [0, 0.74, (onHead(0, 1.0, 0.06)).z - 0.02], [0, 0, 0], [1.2, 1.2, 0.7]));
+  }
+  if (k === 'rednose') { const p = onHead(0, 1.25, 0.03); g.add(mk(Gs.sph(0.075), new THREE.MeshToonMaterial({ color: '#ff3030', emissive: '#8a0000' }), [p.x, p.y, p.z + 0.03])); g.add(mk(Gs.sph(0.022), T('#ffffff'), [p.x - 0.025, p.y + 0.03, p.z + 0.095])); }
+  if (k === 'holly') { const f = new THREE.Group(); for (const s of [-1, 1]) { const lf = mk(Gs.sph(0.07), T('#2f8a4a'), [s * 0.07, 0.01, 0], [0, 0, s * 0.5], [1.6, 0.55, 0.25]); f.add(lf); } for (let i = 0; i < 3; i++) f.add(mk(Gs.sph(0.032), T('#e8323a'), [(i - 1) * 0.035, 0.04 + (i % 2) * 0.025, 0.03])); pinAt(f); }
+  if (k === 'canepin') { const f = new THREE.Group(); const pts = [[0, -0.11, 0], [0, 0.06, 0], [0.02, 0.1, 0], [0.06, 0.11, 0], [0.09, 0.08, 0]]; f.add(mk(taperTube(pts, 0.022, 0.022, 24, 8), T('#ffffff'))); for (let i = 0; i < 5; i++) f.add(mk(Gs.tor(0.024, 0.007, Math.PI * 2, 4, 10), T('#e8323a'), [0, -0.09 + i * 0.035, 0], [Math.PI / 2 + 0.4, 0, 0])); pinAt(f, -0.75, 1.7); }
+  if (k === 'snowpin') { const f = new THREE.Group(), m = T(c || '#bfe3ff'); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; const arm = new THREE.Group(); arm.rotation.z = a; arm.add(mk(Gs.box(0.016, 0.12, 0.012), m, [0, 0.06, 0])); arm.add(mk(Gs.box(0.012, 0.045, 0.01), m, [0.015, 0.09, 0], [0, 0, -0.7])); arm.add(mk(Gs.box(0.012, 0.045, 0.01), m, [-0.015, 0.09, 0], [0, 0, 0.7])); f.add(arm); } f.add(mk(Gs.sph(0.02), T('#ffffff'))); pinAt(f); }
   if (k === 'star_pin') pinAt(star(0.09, c));
   if (k === 'berry_pin') { const b = new THREE.Group(); b.add(mk(Gs.sph(0.075), T('#e8505a'), [0, 0, 0], [0, 0, 0], [1, 1.15, 0.8])); for (let i = 0; i < 5; i++) b.add(mk(Gs.sph(0.025), T('#4fa84a'), [Math.cos(i * 1.26) * 0.04, 0.08, Math.sin(i * 1.26) * 0.04], [0, 0, 0], [1.2, 0.5, 1.2])); pinAt(b); }
   if (k === 'ribbon') pinAt(bow(c, 1.1));
@@ -556,6 +584,14 @@ export function buildKeyring(look) {
   if (k === 'stick') { add(mk(rbox(0.12, 0.05, 0.08, 0.02), T('#2a2a30'))); add(mk(Gs.cyl(0.008, 0.008, 0.06, 6), T('#999'), [0, 0.05, 0])); add(mk(Gs.sph(0.025), T('#e8505a'), [0, 0.09, 0])); }
   if (k === 'cassette') { add(mk(rbox(0.14, 0.09, 0.02, 0.01), T('#cfe8ff', { transparent: true, opacity: 0.75 }))); for (const s of [-1, 1]) add(mk(Gs.cyl(0.015, 0.015, 0.022, 10), T('#fff'), [s * 0.03, 0.005, 0], [Math.PI / 2, 0, 0])); }
   if (k === 'arcade') { add(mk(Gs.box(0.08, 0.15, 0.07), T('#5a6ad8'))); add(mk(Gs.box(0.06, 0.04, 0.005), T('#1a1a2a'), [0, 0.03, 0.036])); add(mk(Gs.sph(0.01), T('#ffe066'), [-0.015, -0.015, 0.038])); }
+  // 크리스마스 키링
+  if (k === 'cane') { add(mk(taperTube([[0, -0.1, 0], [0, 0.05, 0], [0.025, 0.09, 0], [0.06, 0.095, 0], [0.08, 0.065, 0]], 0.018, 0.018, 24, 8), T('#ffffff'))); for (let i = 0; i < 5; i++) add(mk(Gs.tor(0.02, 0.006, Math.PI * 2, 4, 10), T('#e8323a'), [0, -0.085 + i * 0.03, 0], [Math.PI / 2 + 0.4, 0, 0])); }
+  if (k === 'ginger') { const m = T('#c98a4a'); add(mk(Gs.sph(0.04), m, [0, 0.06, 0], [0, 0, 0], [1, 1, 0.5])); add(mk(Gs.sph(0.05), m, [0, -0.02, 0], [0, 0, 0], [0.9, 1.1, 0.45])); for (const s of [-1, 1]) { add(mk(Gs.sph(0.022), m, [s * 0.05, 0.0, 0], [0, 0, 0], [1.4, 0.8, 0.5])); add(mk(Gs.sph(0.022), m, [s * 0.028, -0.075, 0], [0, 0, 0], [0.9, 1.4, 0.5])); add(mk(Gs.sph(0.007), T('#2a2a2a'), [s * 0.014, 0.068, 0.02])); } for (let i = 0; i < 2; i++) add(mk(Gs.sph(0.009), T(i ? '#2f8a4a' : '#e8323a'), [0, -0.005 - i * 0.03, 0.024])); }
+  if (k === 'snowman') { const w = T('#ffffff'); add(mk(Gs.sph(0.055), w, [0, -0.035, 0])); add(mk(Gs.sph(0.04), w, [0, 0.045, 0])); add(mk(Gs.cone(0.01, 0.035, 6), T('#ff8a2a'), [0, 0.045, 0.045], [Math.PI / 2, 0, 0])); add(mk(Gs.cyl(0.03, 0.03, 0.04, 12), T('#2a2a30'), [0, 0.1, 0])); add(mk(Gs.cyl(0.045, 0.045, 0.008, 14), T('#2a2a30'), [0, 0.082, 0])); add(mk(Gs.tor(0.035, 0.01, Math.PI * 2, 5, 14), T('#e8323a'), [0, 0.012, 0], [Math.PI / 2, 0, 0])); }
+  if (k === 'gift') { add(mk(rbox(0.1, 0.09, 0.1, 0.012), T('#e8323a'))); add(mk(Gs.box(0.022, 0.092, 0.102), T('#ffd34d'))); add(mk(Gs.box(0.102, 0.092, 0.022), T('#ffd34d'))); o.add(bow('#ffd34d', 0.4).translateY(0.055)); }
+  if (k === 'sock') { const m = T('#e8323a'); add(mk(rbox(0.06, 0.12, 0.03, 0.012), m, [0, 0.01, 0])); add(mk(rbox(0.08, 0.045, 0.03, 0.015), m, [0.02, -0.055, 0])); add(mk(rbox(0.075, 0.03, 0.036, 0.012), T('#ffffff'), [0, 0.07, 0])); }
+  if (k === 'rudolph') { const m = T('#a8744a'); add(mk(Gs.sph(0.06), m, [0, 0, 0], [0, 0, 0], [1, 0.95, 0.8])); add(mk(Gs.sph(0.03), T('#e8cfae'), [0, -0.025, 0.04], [0, 0, 0], [1.2, 0.8, 0.6])); add(mk(Gs.sph(0.016), T('#ff3030'), [0, -0.012, 0.065])); for (const s of [-1, 1]) { add(mk(Gs.sph(0.008), T('#2a2a2a'), [s * 0.022, 0.015, 0.05])); add(mk(taperTube([[s * 0.03, 0.04, 0], [s * 0.05, 0.08, 0], [s * 0.07, 0.1, 0]], 0.008, 0.006, 8, 5), T('#6a4226'))); } }
+  if (k === 'globe') { add(mk(Gs.sph(0.06), T('#dff0ff', { transparent: true, opacity: 0.45 }), [0, 0.01, 0])); add(mk(Gs.cyl(0.05, 0.055, 0.03, 16), T('#8a5a3a'), [0, -0.055, 0])); add(mk(Gs.cone(0.025, 0.05, 8), T('#2f8a4a'), [0, 0.0, 0])); for (let i = 0; i < 6; i++) add(mk(Gs.sph(0.005), T('#ffffff'), [Math.cos(i) * 0.03, 0.02 + (i % 3) * 0.012, Math.sin(i * 2) * 0.03])); }
   if (k === 'coin') { add(mk(Gs.cyl(0.05, 0.05, 0.012, 20), T(0xffd34d), [0, 0, 0], [Math.PI / 2, 0, 0])); add(mk(Gs.box(0.05, 0.01, 0.014), T(0xc9a227), [0, 0, 0])); }
   return g;
 }
@@ -573,6 +609,7 @@ export function buildFigure(look, makeCat) {
     if (look.prop === 'mug') P.add(mk(Gs.cyl(0.16, 0.14, 0.28, 16), T('#ff9eb5'), [0, 0.8, 0.5]));
     if (look.prop === 'books') for (let i = 0; i < 4; i++) P.add(mk(Gs.box(0.6, 0.12, 0.42), T(['#e85a5a', '#5a9ae8', '#5ac48a', '#ffd25a'][i]), [-0.95, 0.06 + i * 0.12, 0.1], [0, i * 0.2, 0]));
     if (look.prop === 'sleep') { P.add(mk(Gs.box(0.7, 0.08, 0.5), T('#7fb3e8'), [0, 0.04, 0.55])); c.root.rotation.x = 0.35; }
+    if (look.prop === 'santa') { P.add(mk(Gs.cone(0.42, 0.7, 16), T('#d83a3a'), [0, 2.05, 0], [-0.25, 0, 0])); P.add(mk(Gs.tor(0.42, 0.08, Math.PI * 2, 8, 20), T('#ffffff'), [0, 1.72, 0.02], [Math.PI / 2 - 0.25, 0, 0])); P.add(mk(Gs.sph(0.1), T('#ffffff'), [0, 2.4, -0.18])); P.add(mk(rbox(0.5, 0.45, 0.4, 0.06), T('#e8323a'), [0.8, 0.25, 0.3])); P.add(mk(Gs.box(0.08, 0.46, 0.41), T('#ffd34d'), [0.8, 0.25, 0.3])); }
     if (look.prop === 'grad') { P.add(mk(Gs.box(0.62, 0.04, 0.62), T('#2c2f45'), [0, 2.0, 0], [0, Math.PI / 4, 0])); P.add(mk(Gs.cyl(0.2, 0.2, 0.12, 16), T('#2c2f45'), [0, 1.92, 0])); }
     return g;
   }
@@ -587,6 +624,14 @@ export function buildFigure(look, makeCat) {
     if (d === 'pudding') { body.add(mk(Gs.cyl(0.12, 0.1, 0.16, 20), M('#ffffff', { transparent: true, opacity: 0.6 }), [0, 0.08, 0])); body.add(mk(Gs.cyl(0.1, 0.12, 0.08, 20), M('#ffd25a'), [0, 0.14, 0])); kitty('#f4e0c0', 0.25); }
     if (d === 'donut') { body.add(mk(Gs.tor(0.12, 0.06), M('#d8a05a'), [0, 0.07, 0], [Math.PI / 2, 0, 0])); body.add(mk(Gs.tor(0.12, 0.062, Math.PI * 2), M('#ff9eb5'), [0, 0.09, 0], [Math.PI / 2, 0, 0], [1, 1, 0.6])); kitty('#ffffff', 0.18); }
     if (d === 'bingsu') { ['#ff6b6b', '#ffb84d', '#ffe066', '#6bd17a', '#5aa8ff'].forEach((c, i) => body.add(mk(Gs.cone(0.17 - i * 0.03, 0.06, 20), M(c), [0, 0.04 + i * 0.05, 0]))); kitty('#ffffff', 0.38); }
+    return g;
+  }
+  if (look.f === 'xmas') {   // 크리스마스 피규어
+    const d = look.d;
+    if (d === 'snowman') { body.add(mk(Gs.sph(0.13), M('#ffffff'), [0, 0.12, 0])); body.add(mk(Gs.sph(0.09), M('#ffffff'), [0, 0.3, 0])); body.add(mk(Gs.cone(0.02, 0.07, 8), M('#ff8a2a'), [0, 0.3, 0.1], [Math.PI / 2, 0, 0])); for (const s of [-1, 1]) body.add(mk(Gs.sph(0.012), M('#2a2a2a'), [s * 0.03, 0.33, 0.08])); body.add(mk(Gs.tor(0.075, 0.025, Math.PI * 2, 6, 16), M('#e8323a'), [0, 0.22, 0], [Math.PI / 2, 0, 0])); body.add(mk(Gs.cyl(0.06, 0.06, 0.09, 14), M('#2a2a30'), [0, 0.43, 0])); body.add(mk(Gs.cyl(0.09, 0.09, 0.015, 16), M('#2a2a30'), [0, 0.39, 0])); }
+    if (d === 'tree') { for (let i = 0; i < 3; i++) body.add(mk(Gs.cone(0.16 - i * 0.04, 0.16, 12), M('#2f8a4a'), [0, 0.12 + i * 0.1, 0])); body.add(mk(Gs.cyl(0.03, 0.03, 0.06, 8), M('#8a5a3a'), [0, 0.03, 0])); const st = star(0.04, '#ffd34d'); st.position.set(0, 0.42, -0.01); body.add(st); ['#e8323a', '#ffd34d', '#5aa8ff', '#ff8fb8', '#ffffff'].forEach((c, i) => { const a = i * 1.3; body.add(mk(Gs.sph(0.018), M(c), [Math.cos(a) * (0.11 - (i % 3) * 0.03), 0.1 + (i % 3) * 0.1, Math.sin(a) * (0.11 - (i % 3) * 0.03)])); }); }
+    if (d === 'sleigh') { body.add(mk(rbox(0.3, 0.12, 0.18, 0.04), M('#d83a3a'), [0, 0.1, 0])); body.add(mk(rbox(0.08, 0.16, 0.18, 0.03), M('#d83a3a'), [-0.13, 0.16, 0])); for (const s of [-1, 1]) body.add(mk(taperTube([[-0.18, 0.02, s * 0.08], [0.16, 0.02, s * 0.08], [0.21, 0.06, s * 0.08], [0.19, 0.1, s * 0.08]], 0.01, 0.01, 16, 6), M('#ffd34d'))); kitty('#ffd8a8', 0.2); body.add(mk(Gs.cone(0.06, 0.1, 10), M('#d83a3a'), [0, 0.36, 0])); body.add(mk(rbox(0.12, 0.1, 0.1, 0.02), M('#5aa8ff'), [-0.12, 0.27, 0])); }
+    if (d === 'house') { body.add(mk(Gs.box(0.24, 0.16, 0.2), M('#c98a4a'), [0, 0.08, 0])); for (const s of [-1, 1]) body.add(mk(Gs.box(0.15, 0.025, 0.24), M('#ffffff'), [s * 0.065, 0.2, 0], [0, 0, -s * 0.7])); body.add(mk(Gs.box(0.06, 0.09, 0.01), M('#ff8fb8'), [0, 0.045, 0.101])); for (let i = 0; i < 4; i++) body.add(mk(Gs.sph(0.014), M(['#e8323a', '#2f8a4a', '#ffd34d', '#5aa8ff'][i]), [-0.09 + i * 0.06, 0.15, 0.1])); body.add(mk(Gs.cyl(0.015, 0.015, 0.1, 8), M('#ffffff'), [0.11, 0.05, 0.11])); }
     return g;
   }
   if (look.f === 'bean') {

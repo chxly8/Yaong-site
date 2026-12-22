@@ -15,6 +15,8 @@ import { infoModal, donateModal, betaModal, pushModal } from './homeextra.js';
 import { refreshPush, pushState, isStandalone } from './push.js';
 import { setAppIcon } from './appicon.js';
 import { keepAwake } from './wakelock.js';
+import { initTheme, setXmas, xmasOn, xmasSeason } from './theme.js';
+import { Music } from './music.js';
 
 const app = document.getElementById('app');
 let api, me, cleanup = null, prevSeen = null;
@@ -197,7 +199,7 @@ async function starterScreen() {
 
 /* ================= 홈 ================= */
 async function homeScreen() {
-  me = await api.me();
+  me = await api.me(); initTheme(me);
   const s = h('div', { class: 'screen home' });
   const head = h('div', { class: 'home-head' },
     h('button', { class: 'who', onclick: () => location.hash = '#/profile' }, avatarImg(me), h('div', { style: { minWidth: 0, textAlign: 'left' } }, h('div', { class: 'nick' }, me.nick), h('div', { class: 'muted' }, '@' + me.id))),
@@ -223,10 +225,17 @@ async function homeScreen() {
   drawDday();
   stageBox.append(ddayEl);
   // 오른쪽 위 작은 버튼: (i) 게임 정보 · (₩) 이름 없는 후원 버튼
+  // 크리스마스 버전 켜기/끄기 (12월 한 달)
+  const xrow = xmasSeason() ? h('div', { class: 'xmas-row' }) : null;
+  if (xrow) xrow.append(h('button', { class: 'xmas-toggle' + (xmasOn() ? ' on' : ''), 'aria-label': '크리스마스 버전 켜기 끄기', onclick: async () => {
+    const on = !xmasOn(); await setXmas(on, api); try { Music.refresh(); } catch (e) { }
+    toast(on ? '메리 크리스마스! 맵이 크리스마스로 바뀌었어' : '크리스마스 버전을 껐어', 'good'); route(); } },
+    h('span', { class: 'xt-ic', html: '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 2l1.2 2.4 2.6.4-1.9 1.8.5 2.6L12 8l-2.4 1.2.5-2.6-1.9-1.8 2.6-.4z" fill="#ffd34d"/><path d="M12 7l-5 7h3l-4 6h12l-4-6h3z" fill="#2f8a4a"/><rect x="11" y="20" width="2" height="2.5" fill="#8a5a3a"/><circle cx="10" cy="14" r="1" fill="#e8323a"/><circle cx="14" cy="17" r="1" fill="#ffd34d"/></svg>' }),
+    h('span', {}, '크리스마스'), h('b', {}, xmasOn() ? 'ON' : 'OFF')));
   stageBox.append(h('div', { class: 'home-mini' },
     h('button', { class: 'mini-ic', 'aria-label': '게임 정보', onclick: () => infoModal() }, ic('info', 34)),
     h('button', { class: 'mini-ic', 'aria-label': '후원', onclick: () => donateModal(api, me) }, ic('won', 34))));
-  s.append(head, stageBox, h('button', { class: 'btn block go-study', onclick: () => location.hash = '#/rooms' }, L('pencil', '공부하러 가자옹', 28)));
+  s.append(head, ...(xrow ? [xrow] : []), stageBox, h('button', { class: 'btn block go-study', onclick: () => location.hash = '#/rooms' }, L('pencil', '공부하러 가자옹', 28)));
   app.append(s);
   setTimeout(() => setAppIcon(me.equip.char || me.starter || 'yellow'), 1200);   // 홈 화면에 추가할 때 아이콘 = 내 고양이
   // 처음 시작한 사람(고양이를 막 고른 사람)에게 베타테스터 환영 팝업 한 번
@@ -627,7 +636,7 @@ import { ACCESSORIES } from './cat3d.js';
 const accSlot = key => ACCESSORIES[key]?.slot;
 
 /* ================= 상점가 ================= */
-async function shopScreen(host) { me = await api.me(); return enterStreet(app, { api, me, refreshMe }, host && host !== me.id ? host : null); }
+async function shopScreen(host) { me = await api.me(); initTheme(me); return enterStreet(app, { api, me, refreshMe }, host && host !== me.id ? host : null); }
 
 /* ================= 공부방 목록 / 만들기 ================= */
 async function roomsScreen() {
@@ -680,7 +689,7 @@ async function newRoomScreen() {
   app.append(s); draw();
 }
 async function roomScreen(id) {
-  me = await api.me();
+  me = await api.me(); initTheme(me);
   return enterRoom(app, id, { api, me, refreshMe, route });
 }
 
