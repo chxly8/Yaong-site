@@ -825,3 +825,14 @@ body.xmas .home-stage::after { content: ''; position: absolute; inset: 0; pointe
 .xmas-tag { position: absolute; top: 6px; right: 6px; font-size: 11px; font-weight: 900; color: #fff; background: #e8484f; padding: 1px 6px; border-radius: 8px; }
 .cat-it { position: relative; }
 .xmas-note { margin: 0; color: #c8323a; font-weight: 800; font-size: 13px; }
+/* 크리스마스 업데이트 안내창 */
+.xmas-badge{background:linear-gradient(90deg,#e8484f,#2f8a4a,#e8484f)}
+.xmas-stage{background:radial-gradient(circle at 50% 80%,#fff8ee,#dfeefa);position:relative}
+.xmas-stage::after{content:'';position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle,#fff 0 2px,transparent 3px),radial-gradient(circle,rgba(255,255,255,.85) 0 1.5px,transparent 2.5px);background-size:70px 70px,46px 46px;background-position:0 0,18px 24px;animation:xsnow 8s linear infinite}
+.xmas-bubble{background:#fff3f1;color:#c8323a}
+.xn-list{display:flex;flex-direction:column;gap:7px;width:100%;text-align:left}
+.xn-row{display:flex;gap:10px;align-items:flex-start;background:#fffaf2;border:2px solid #f0e0c8;border-radius:14px;padding:8px 11px}
+.xn-row p{margin:0;font-size:13.5px;line-height:1.5;color:var(--ink2);word-break:keep-all}
+.xn-row b{color:#5b3f24;font-size:14.5px}
+.xn-ic{font-size:22px;line-height:1.3}
+.xmas-go{background:linear-gradient(90deg,#e8484f,#d83a3a)!important}

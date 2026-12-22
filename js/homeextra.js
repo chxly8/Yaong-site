@@ -157,3 +157,40 @@ export function pushModal(api) {
   body.append(h('button', { class: 'btn block ghost', onclick: () => m.close() }, '나중에 할게'));
   return m;
 }
+
+// 크리스마스 업데이트 안내 (12/25까지 한 번만): 이벤트 아이템을 입은 고양이들이 춤추며 소개
+export function xmasNoticeModal(api, onDone = null) {
+  const stage = h('div', { class: 'beta-stage xmas-stage' });
+  const row = (icon, title, text) => h('div', { class: 'xn-row' }, h('span', { class: 'xn-ic' }, icon), h('p', {}, h('b', {}, title), h('br'), text));
+  const body = h('div', { class: 'list beta' },
+    h('div', { class: 'beta-badge xmas-badge' }, 'CHRISTMAS UPDATE'),
+    h('b', { class: 'beta-title' }, '똥꼬양이 마을에', h('br'), '크리스마스가 찾아왔어요!'),
+    h('div', { class: 'beta-stage-wrap' }, stage, h('div', { class: 'beta-bubble xmas-bubble' }, '메리 크리스마스다냥!')),
+    h('div', { class: 'xn-list' },
+      row('🎄', '크리스마스 버전', '상점가 분수가 대형 트리로! 공부방엔 트리·눈사람·루돌프, 창밖엔 눈이 펑펑, 노래는 캐롤로 바뀌어요.'),
+      row('🎁', '산타냥 크리스마스 상점 (12/25까지)', '상점가 서쪽 길에 문을 열었어요. 산타·엘프 모자, 루돌프 뿔, 산타 수염, 트리 머리 등 한정 아이템과 크리스마스 특별 뽑기!'),
+      row('⏰', '한정 판매', '12월 25일이 지나면 가게가 사라지고 더는 살 수 없어요. 산 아이템은 보관함에 계속 남아요.'),
+      row('🔔', '끄고 싶다면', '홈 화면 위쪽 [크리스마스] 버튼으로 켜고 끌 수 있어요.')));
+  let st = null, raf = 0, alive = true;
+  let done = false; const finish = () => { if (done) return; done = true; alive = false; cancelAnimationFrame(raf); st && st.dispose(); onDone && setTimeout(onDone, 250); };
+  const m = modal(null, body, { onClose: finish });
+  m.box.classList.add('beta-box', 'xmas-box');
+  import('./ui.js').then(({ miniStage }) => {
+    if (!alive) return;
+    const cats = [
+      { kind: 'calico', acc: ['x_elf', 'x_elfhat'] },
+      { kind: 'gray', acc: ['x_rudolph'] },
+      { kind: 'yellow', acc: ['o_santa', 'o_santahat', 'x_beard'] },
+      { kind: 'black', acc: ['x_antler', 'x_rednose', 'x_scarf'] },
+      { kind: 'siamese', acc: ['x_treehair', 'x_snowpin'] },
+    ];
+    st = miniStage(stage, { kind: null, extra: cats.map((c, i) => ({ ...c, x: (i - 2) * 1.5, z: i === 2 ? 0.35 : i % 2 ? -0.3 : 0.05 })), cam: [0, 2.1, 13.2], look: [0, 1.6, 0], fov: 30, ground: false });
+    const dances = ['wiggle', 'neon', 'take_l'];
+    st.cats.forEach((c, i) => { const go = () => { if (alive) c.startDance(dances[(i + Math.floor(Math.random() * 3)) % 3], go); }; setTimeout(go, i * 200); });
+    const t0 = performance.now();
+    const spin = t => { if (!alive) return; raf = requestAnimationFrame(spin); const s = (t - t0) / 1000; st.cats.forEach((c, i) => { c.root.rotation.y = Math.sin(s * 0.9 + i) * 0.6; }); };
+    raf = requestAnimationFrame(spin);
+  });
+  body.append(h('button', { class: 'btn block xmas-go', onclick: () => { m.close(); finish(); } }, '크리스마스 구경 가기!'));
+  return m;
+}

@@ -11,11 +11,11 @@ import { withItem } from './shopui.js';
 import { showInviteCard } from './invite.js';
 import { ic, L, sticker } from './icons.js';
 import { notifsScreen } from './notifs.js';
-import { infoModal, donateModal, betaModal, pushModal } from './homeextra.js';
+import { infoModal, donateModal, betaModal, pushModal, xmasNoticeModal } from './homeextra.js';
 import { refreshPush, pushState, isStandalone } from './push.js';
 import { setAppIcon } from './appicon.js';
 import { keepAwake } from './wakelock.js';
-import { initTheme, setXmas, xmasOn, xmasSeason } from './theme.js';
+import { initTheme, setXmas, xmasOn, xmasSeason, xmasShopOpen } from './theme.js';
 import { Music } from './music.js';
 
 const app = document.getElementById('app');
@@ -243,6 +243,12 @@ async function homeScreen() {
     // 이미 본 사람도 '폰 알림 안내'가 생긴 뒤 한 번 더 (pushAsked)
     let pwaAsk = false; try { pwaAsk = isStandalone() && !localStorage.getItem('yaong_push_pwa'); } catch (e) {}
     if (flag || !(me.settings || {}).betaSeen || !(me.settings || {}).pushAsked || pwaAsk) setTimeout(async () => { if (!s.isConnected || document.querySelector('.beta-box')) { if (flag) try { sessionStorage.setItem('yaong_beta_pop', '1'); } catch (e) {} return; } const needBeta = flag || !(me.settings || {}).betaSeen; const ps = await pushState(); const needPush = (!(me.settings || {}).pushAsked || pwaAsk) && ps !== 'on' && ps !== 'unsupported'; if (pwaAsk) try { localStorage.setItem('yaong_push_pwa', '1'); } catch (e) {} if (needBeta) betaModal(api, needPush ? () => pushModal(api) : null); else if (needPush) pushModal(api); me.settings = { ...(me.settings || {}), betaSeen: true, pushAsked: true }; api.setSettings && api.setSettings(me.settings).catch(() => {}); }, 600); }
+  // 크리스마스 업데이트 안내: 12/25까지 접속하는 사람에게 계정당 한 번 (베타 안내 등 다른 창이 있으면 닫힌 뒤에)
+  if (xmasShopOpen() && !(me.settings || {}).xmasNotice2026) {
+    let tries = 0; const tryShow = () => { if (!s.isConnected || tries++ > 240) return; if (document.querySelector('.modal-bg')) return setTimeout(tryShow, 500);
+      me.settings = { ...(me.settings || {}), xmasNotice2026: true }; api.setSettings && api.setSettings({ xmasNotice2026: true }).catch(() => {}); xmasNoticeModal(api); };
+    setTimeout(tryShow, 1400);
+  }
   const wide = innerWidth > innerHeight;
   const st = miniStage(stage3, { kind: me.equip.char || 'yellow', acc: me.equip.acc, ground: true, cam: wide ? [0, 1.9, 6.6] : [0, 2.0, 9.0], look: [0, wide ? 0.95 : 1.0, 0], fov: 30,
     onTap: () => { bubble.textContent = LINES.poke[Math.floor(Math.random() * LINES.poke.length)]; st.main && st.main.jump(); } });
