@@ -818,9 +818,6 @@ body:has(.room) #toast{top:calc(122px + env(safe-area-inset-top))}
 .xmas-toggle.on b { background: #e8484f; color: #fff; }
 .xmas-toggle .xt-ic { display: inline-grid; }
 body.xmas .home-stage { background-image: linear-gradient(180deg, #f2f7fb 0%, #fff6ee 100%); }
-body.xmas .home-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 3; border-radius: inherit;
-  background-image: radial-gradient(circle, rgba(255,255,255,.95) 0 2px, transparent 3px), radial-gradient(circle, rgba(255,255,255,.8) 0 1.5px, transparent 2.5px), radial-gradient(circle, rgba(255,255,255,.9) 0 2.5px, transparent 3.5px);
-  background-size: 90px 90px, 60px 60px, 130px 130px; background-position: 0 0, 20px 30px, 50px 10px; animation: xsnow 9s linear infinite; filter: drop-shadow(0 0 1px rgba(150,170,200,.6)); }
 @keyframes xsnow { from { background-position: 0 0, 20px 30px, 50px 10px; } to { background-position: 30px 360px, 0 300px, 90px 400px; } }
 .xmas-tag { position: absolute; top: 6px; right: 6px; font-size: 11px; font-weight: 900; color: #fff; background: #e8484f; padding: 1px 6px; border-radius: 8px; }
 .cat-it { position: relative; }

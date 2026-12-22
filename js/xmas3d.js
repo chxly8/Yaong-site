@@ -145,18 +145,19 @@ export function snowfall(n = 1400, w = 34, hgt = 14) {
   return pts;
 }
 // 방(공부방) 안 빈 자리 찾기: 의자·문·스폰에서 떨어진 벽 쪽 구석
-export function findSpots(W, want = 2, r = 0.55, avoid = []) {
+export function findSpots(W, want = 2, r = 0.55, avoid = [], nearSpawn = false) {
   const [x0, x1, z0, z1] = W.bounds, out = [], seats = W.seats || [], sp = W.spawn || [0, 0];
   const free = (x, z) => { if (x < x0 + r || x > x1 - r || z < z0 + r || z > z1 - r) return false; if (W.heightAt && W.heightAt(x, z) > 0.3) return false; for (let a = 0; a < 8; a++) { const qx = x + Math.cos(a * 0.785) * r, qz = z + Math.sin(a * 0.785) * r; if (W.nav && !W.nav.free(qx, qz)) return false; } return !W.nav || W.nav.free(x, z); };
   const cand = [];
   for (let x = x0 + r; x <= x1 - r; x += 0.25) for (let z = z0 + r; z <= z1 - r; z += 0.25) {
     if (!free(x, z)) continue;
     let ds = 9; for (const s of seats) ds = Math.min(ds, Math.hypot(s.x - x, s.z - z)); if (ds < 1.25) continue;
-    if (Math.hypot(sp[0] - x, sp[1] - z) < 2.2) continue;
+    const dsp = Math.hypot(sp[0] - x, sp[1] - z); if (dsp < (nearSpawn ? 1.5 : 2.2)) continue;
+    if (nearSpawn && (z > sp[1] - 0.2 || Math.abs(x - sp[0]) < 1.0)) continue;   // 입구 옆·뒤쪽만 (카메라와 고양이 사이를 가리지 않게)
     if (avoid.some(([ax, az, ar]) => Math.hypot(ax - x, az - z) < ar)) continue;
-    const wall = Math.min(x - x0, x1 - x, z - z0, z1 - z); cand.push({ x, z, score: wall + Math.max(0, 2 - ds) * 0.3 + (z - z0) / (z1 - z0) * 2.5 });   // 카메라 쪽(앞)보다 뒤·옆 벽 쪽
+    const wall = Math.min(x - x0, x1 - x, z - z0, z1 - z); cand.push({ x, z, score: nearSpawn ? dsp + wall * 0.6 : wall + Math.max(0, 2 - ds) * 0.3 + (z - z0) / (z1 - z0) * 2.5 });   // 입구(스폰) 근처 벽 쪽 또는 뒤·옆 벽 쪽   // 카메라 쪽(앞)보다 뒤·옆 벽 쪽
   }
   cand.sort((a, b) => a.score - b.score);
-  for (const c of cand) { if (out.every(o => Math.hypot(o.x - c.x, o.z - c.z) > 3)) out.push(c); if (out.length >= want) break; }
+  for (const c of cand) { if (out.every(o => Math.hypot(o.x - c.x, o.z - c.z) > (nearSpawn ? 1.7 : 3))) out.push(c); if (out.length >= want) break; }
   return out;
 }

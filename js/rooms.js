@@ -266,10 +266,10 @@ async function room3D(app, room, { api, me, refreshMe }) {
   if (xmasOn() && room.type !== 'board') try {
     const sp0 = W.staff ? W.staff.root.position : null, avoid = sp0 ? [[sp0.x, sp0.z, 3.2], [-0.45, -3.55, 2.6]] : [];   // 직원냥 다니는 길·주문하는 곳은 비워 둠
     for (const m of W.machines || []) { const q = m.position || m; if (q && q.x != null) avoid.push([q.x, q.z, 1.4]); }
-    const spots = findSpots(W, 3, 0.55, avoid), blockers = [];
+    const spots = findSpots(W, 3, 0.55, avoid, room.type === 'study' || room.type === 'library'), blockers = [];   // 스터디카페·도서관은 입구 쪽에
     const put = (obj, sp, r, ry = 0) => { obj.position.set(sp.x, W.heightAt ? W.heightAt(sp.x, sp.z) : 0, sp.z); obj.rotation.y = ry; scene.add(obj); xdeco.push(obj); obj.traverse(o => o.userData.xdeco = true); blockers.push({ x: sp.x, z: sp.z, r }); if (W.nav && W.nav.block) W.nav.block(sp.x, sp.z, r); };
     const face = sp => Math.atan2(-sp.x, -sp.z);
-    if (spots[0]) { const g = new THREE.Group(); g.add(xmasTree(room.type === 'study' ? 1.9 : 2.2)); g.add(presentPile(6, 0.72, 2)); g.userData.tick = t => g.children[0].userData.tick(t); put(g, spots[0], 0.85); }
+    if (spots[0]) { const g = new THREE.Group(); g.add(xmasTree(room.type === 'cafe' ? 2.2 : 1.8)); g.add(presentPile(6, 0.72, 2)); g.userData.tick = t => g.children[0].userData.tick(t); put(g, spots[0], 0.85); }
     if (spots[1]) { const g = new THREE.Group(); g.add(snowman(0.62)); const p = presentPile(3, 0.45, 5); g.add(p); put(g, spots[1], 0.55, face(spots[1])); }
     if (spots[2]) { const g = new THREE.Group(); const rd = reindeer(0.62); g.add(rd); g.userData.tick = t => rd.userData.tick(t); put(g, spots[2], 0.55, face(spots[2])); }
     if (W.walkable && blockers.length) { const ow = W.walkable; W.walkable = (x, z, y) => ow(x, z, y) && !((y == null || y < 1.0) && blockers.some(b => Math.hypot(x - b.x, z - b.z) < b.r)); }

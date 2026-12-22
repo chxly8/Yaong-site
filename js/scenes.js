@@ -126,8 +126,8 @@ function drawSky(S, dt) {
   const A = SKY_KEYS[i], B = SKY_KEYS[i + 1], k = Math.min(1, Math.max(0, (H - A[0]) / (B[0] - A[0])));
   let top = lerpC(A[1], B[1], k), low = lerpC(A[2], B[2], k), cc = lerpC(A[3], B[3], k), ca = A[4] + (B[4] - A[4]) * k;
   // 흐림·비·눈: 하늘을 회색빛으로, 구름을 두껍게, 해·달·별은 가림
-  const ov = S.wx === 'clear' ? 0 : S.wx === 'cloudy' ? 0.62 : S.wx === 'rain' ? 0.8 : 0.7;
-  if (ov) { top = grayC(top, ov, S.wx === 'snow' ? 1.05 : 0.8); low = grayC(low, ov, S.wx === 'snow' ? 1.1 : 0.88); cc = grayC(cc, ov * 0.9, S.wx === 'rain' ? 0.72 : 0.9); ca = Math.min(1, ca + 0.25); }
+  const ov = S.wx === 'clear' ? 0 : S.wx === 'cloudy' ? 0.62 : S.wx === 'rain' ? 0.8 : 0.22;   // 눈은 살짝만 흐리게 (하늘이 너무 뿌옇지 않게)
+  if (ov) { top = grayC(top, ov, S.wx === 'snow' ? 1.12 : 0.8); low = grayC(low, ov, S.wx === 'snow' ? 1.15 : 0.88); cc = grayC(cc, ov * 0.9, S.wx === 'rain' ? 0.72 : 0.9); ca = Math.min(1, ca + 0.25); }
   const g = x.createLinearGradient(0, 0, 0, HOR); g.addColorStop(0, top); g.addColorStop(1, low); x.fillStyle = g; x.fillRect(0, 0, w, HOR + 1);
   const night = H < 5.4 || H > 19.6 ? 1 : H < 6.4 ? (6.4 - H) : H > 18.8 ? (H - 18.8) / 0.8 : 0;
   if (night > 0 && ov < 0.5) for (const [sx, sy, r, ph] of S.stars) { x.fillStyle = `rgba(255,255,240,${Math.min(1, night) * (0.5 + 0.5 * Math.sin(performance.now() / 600 + ph))})`; x.beginPath(); x.arc(sx, sy, r, 0, 7); x.fill(); }
@@ -197,7 +197,7 @@ export function setSkyHour(h) { skyState().hour = h; }   // 테스트용
 // 창밖 시간·날씨 정하기: hour = null(현실) 또는 숫자, wx = clear|cloudy|rain|snow
 export function setSkyEnv(hour, wx) { const S = skyState(); S.hour = hour; S.wx = wx || 'clear'; S.acc = 1; }
 // 조명용: 지금 하늘이 얼마나 흐린지(0~0.8)
-export function skyOvercast() { return SKY ? SKY.ov || 0 : 0; }
+export function skyOvercast() { return SKY ? (SKY.wx === 'snow' ? 0.08 : SKY.ov || 0) : 0; }   // 눈 오는 날은 방 조명을 거의 그대로
 
 // 칠판 메뉴판
 const menuBoard = (title, items, accent) => TM('menu' + title, 512, 640, (x, w, h) => {
