@@ -12,7 +12,7 @@ import { BG_GAMES } from './bgrules.js';
 import { buildCafe, buildLibrary, buildStudyCafe, buildDrink, setDrinkLevel, drinkSnapshots, CAT_SCALE, seatApproach, tickSky, setSkyHour, setSkyEnv, skyOvercast, tickLP, roomLights } from './scenes.js';
 import { realWeather } from './weather.js';
 import { xmasOn } from './theme.js';
-import { xmasTree, presentPile, snowman, reindeer, findSpots } from './xmas3d.js';
+import { xmasTree, presentPile, snowman, reindeer, findSpots, decorateWalls } from './xmas3d.js';
 import { makeSitPrompt } from './sitprompt.js';
 import { ITEM } from './catalog.js';
 import { ALL_ITEMS, DRINKS, DRINK_MENU, MENU, ROOM_TYPES, VISIBILITY, TRACKS, STUDY_CAFE_SEATS, FEATURES, ENV_TIMES, ENV_WEATHERS } from './data.js';
@@ -273,6 +273,7 @@ async function room3D(app, room, { api, me, refreshMe }) {
     if (spots[1]) { const g = new THREE.Group(); g.add(snowman(0.62)); const p = presentPile(3, 0.45, 5); g.add(p); put(g, spots[1], 0.55, face(spots[1])); }
     if (spots[2]) { const g = new THREE.Group(); const rd = reindeer(0.62); g.add(rd); g.userData.tick = t => rd.userData.tick(t); put(g, spots[2], 0.55, face(spots[2])); }
     if (W.walkable && blockers.length) { const ow = W.walkable; W.walkable = (x, z, y) => ow(x, z, y) && !((y == null || y < 1.0) && blockers.some(b => Math.hypot(x - b.x, z - b.z) < b.r)); }
+    if (W.box) for (const d of decorateWalls(scene, W.box, { lightAt: spots[0] ? [spots[0].x, 1.4, spots[0].z] : null })) xdeco.push(d);
     if (W.staff) W.staff.equip(W.staffKind === 'librarian' ? ['round_glasses', 'o_santahat'] : ['bow_tie', 'x_elfhat']);
   } catch (e) { console.warn(e); }
   // 음료 자리: 정해 둔 위치 아래에 탁자가 없으면(작은 1·2인 탁자) 탁자 위로 옮김 → 컵이 공중에 뜨지 않게
@@ -943,8 +944,12 @@ async function room3D(app, room, { api, me, refreshMe }) {
         const dx = rgt.x * mx - fwd.x * my, dz = rgt.z * mx - fwd.z * my, dl = Math.hypot(dx, dz) || 1;
         const p = myCat.root.position, st = myCat.speed * mag * dt * 1.6;
         const high = PH.air || (PH.y != null && PH.y - heightAt(p.x, p.z) > 0.2);   // 탁자 위나 공중: 물건 높이로 막힘 판정
-        const [bx0, bx1, bz0, bz1] = W.box ? [W.box.x0 + 0.15, W.box.x1 - 0.15, W.box.z0 + 0.1, W.box.z1 - 0.1] : W.bounds;   // 공중·가구 위에선 벽까지 (카운터도 갈 수 있게)
-        const tryAt = (ax, az) => high ? (ax > bx0 && ax < bx1 && az > bz0 && az < bz1 && !blockedAt(ax, az, PH.y, PH.air)) : W.walkable ? W.walkable(ax, az, p.y) : (!W.nav || W.nav.free(ax, az));
+        const [bx0, bx1, bz0, bz1] = W.box ? [W.box.x0 + 0.15, W.box.x1 - 0.15, W.box.z0 + 0.1, W.box.z1 - 0.1] : W.bounds;
+        const cx0 = (W.bounds[0] + W.bounds[1]) / 2, cz0 = (W.bounds[2] + W.bounds[3]) / 2;   // 공중·가구 위에선 벽까지 (카운터도 갈 수 있게)
+        const inBox = (ax, az) => ax > bx0 && ax < bx1 && az > bz0 && az < bz1;   // 벽 안쪽
+        const groundOK = (ax, az) => W.walkable ? W.walkable(ax, az, p.y) : (!W.nav || W.nav.free(ax, az));
+        const hereOK = groundOK(p.x, p.z);   // 점프로 벽 가까이(길찾기 격자 밖)에 내려앉았으면, 안쪽으로 돌아오는 것만 허용
+        const tryAt = (ax, az) => !inBox(ax, az) ? false : high ? !blockedAt(ax, az, PH.y, PH.air) : groundOK(ax, az) || (!hereOK && Math.hypot(ax - cx0, az - cz0) < Math.hypot(p.x - cx0, p.z - cz0));
         let nx = p.x + dx / dl * st * 3, nz = p.z + dz / dl * st * 3;
         if (!tryAt(nx, nz)) { if (tryAt(nx, p.z)) nz = p.z; else if (tryAt(p.x, nz)) nx = p.x; else { nx = p.x; nz = p.z; } }
         if (nx !== p.x || nz !== p.z) { if (myCat.mode === 'dance') myCat.stopDance(); myCat.path = []; myCat.target = new THREE.Vector2(nx, nz); myCat.mode = 'walk'; myCat.onArrive = null; myCat.speed = 1.6 * CAT_SCALE * 2.6 * Math.max(0.5, mag); }

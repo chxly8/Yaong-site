@@ -276,6 +276,21 @@ const XMAS_RAW = {
     ['sleeve', 'sl_xmas', '크리스마스 슬리브', R, 0, '트리 무늬', { c: '#3a8a5a', pat: 'stripe' }],
     ['sleeve', 'x_sl_cane', '사탕 줄무늬 슬리브', C, 0, '빨강 사탕 줄무늬', { c: '#e8323a', pat: 'stripe' }],
   ],
+  r_pen: [
+    ['pen', 'x_p_cane', '지팡이사탕 펜', R, 0, '빨강·하양 사탕 지팡이 펜', { p: 'cane', c: '#ffffff' }],
+    ['pen', 'x_p_santa', '산타 볼펜', R, 0, '산타 모자 달린 빨간 볼펜', { p: 'santa', c: '#d83a3a' }],
+    ['pen', 'x_p_tree', '트리 별 연필', C, 0, '초록 연필 끝에 금별', { p: 'star', c: '#2f8a4a' }],
+  ],
+  r_ear: [
+    ['ear', 'x_er_rudolph', '루돌프 헤드폰', L, 0, '뿔 달린 갈색 헤드폰', { c: '#a8744a', head: 'rudolph' }],
+    ['ear', 'x_er_santa', '산타 헤드폰', R, 0, '하얀 털 장식 빨간 헤드폰', { c: '#d83a3a', head: 'santa' }],
+    ['ear', 'x_er_green', '트리 그린 무선 이어폰', C, 0, '초록 무선 이어폰', { c: '#3c9a56', wireless: 1 }],
+  ],
+  r_sleeve: [
+    ['sleeve', 'x_sl_snow', '눈꽃 니트 컵워머', R, 0, '하얀 눈꽃 뜨개 워머', { c: '#f4f8ff', pat: 'knit' }],
+    ['sleeve', 'x_sl_ginger', '진저브레드 슬리브', C, 0, '생강쿠키색 땡땡이', { c: '#c98a4a', pat: 'dots' }],
+    ['sleeve', 'x_sl_rudolph', '루돌프 발바닥 홀더', R, 0, '갈색 말랑 발바닥 홀더', { c: '#a8744a', paw: 1 }],
+  ],
   g_xmas: [
     ['key', 'x_k_cane', '지팡이사탕 키링', C, 0, '빨강·하양 사탕', { k: 'cane' }],
     ['key', 'x_k_ginger', '진저브레드 키링', C, 0, '단추 달린 생강쿠키', { k: 'ginger' }],
@@ -292,24 +307,29 @@ const XMAS_RAW = {
   ],
 };
 for (const [src, rows] of Object.entries(XMAS_RAW)) for (const [type, id, name, rarity, show, desc, look] of rows) ITEMS.push({ id, type, src, name, rarity, show: !!show, desc, look, limited: true });
+// 비매품 선물 (어디서도 안 팔고, 크리스마스 안내창에서 한 번 받음)
+ITEMS.push({ id: 'x_gift_mustache', type: 'acc', src: 'gift', name: '하얀 산타 콧수염', rarity: 'legend', show: false, desc: '2026 크리스마스 선물 · 비매품 한정판', look: { k: 'mustache' }, gift: true });
 export const ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
 // 장착 자리: 같은 자리에는 하나만
 export const SLOT_OF = it => it.type === 'hair' ? 'hair' : it.type === 'bag' ? 'bag'
   : it.type === 'outfit' ? (it.look.hat ? 'hat' : 'outfit')
   : it.type === 'hat' ? (it.look.neck ? 'neck' : 'hat')
-  : it.type === 'acc' ? ({ glasses: 'face', shades: 'face', monocle: 'face', blush: 'cheek', bandage: 'cheek', earring: 'earring', choker: 'neck', halo: 'halo', crown: 'hat', tiara: 'hat', flower_crown: 'hat', headphones: 'hat', sprout: 'top', beard: 'beard', rednose: 'nose' })[it.look.k] || 'pin'
+  : it.type === 'acc' ? ({ glasses: 'face', shades: 'face', monocle: 'face', blush: 'cheek', bandage: 'cheek', earring: 'earring', choker: 'neck', halo: 'halo', crown: 'hat', tiara: 'hat', flower_crown: 'hat', headphones: 'hat', sprout: 'top', beard: 'beard', mustache: 'beard', rednose: 'nose' })[it.look.k] || 'pin'
   : it.type;
 export const WEARABLE = new Set(['hair', 'hat', 'outfit', 'bag', 'acc']);
 export const SHOP_OF = id => SHOPS.find(s => s.id === ITEM[id]?.src) || null;
 export const MACHINE_OF = id => GACHA_MACHINES.find(m => m.id === ITEM[id]?.src) || null;
+// 크리스마스 한정 아이템은 기간이 끝나면 뽑기에서 빠짐 (가진 건 그대로)
+export const XMAS_UNTIL = '2026-12-26T00:00:00+09:00';
+const onSale = i => !i.limited || xmasShopOpen();
 // 상점 가챠(랜덤)와 가챠머신을 하나의 '뽑기' 목록으로
 export const SHOP_MACHINES = [
-  ...SHOPS.filter(s => s.id !== 's_gacha').map(s => ({ id: s.id, name: s.name, currency: 'melchi', price: s.price, pool: ITEMS.filter(i => i.src === s.id).map(i => i.id), rates: { common: 70, rare: 25, legend: 5 }, dupRefund: 1, kind: 'shop' })),
-  ...GACHA_MACHINES.map(m => ({ id: m.id, name: m.name, currency: 'melchi', price: m.price, pool: ITEMS.filter(i => i.src === m.id).map(i => i.id), rates: m.id.startsWith('g_') ? { common: 60, rare: 32, legend: 8 } : { common: 70, rare: 25, legend: 5 }, dupRefund: 1, kind: m.id.startsWith('g_') ? 'gacha' : 'room' })),
+  ...SHOPS.filter(s => s.id !== 's_gacha').map(s => ({ id: s.id, name: s.name, currency: 'melchi', price: s.price, pool: ITEMS.filter(i => i.src === s.id && onSale(i)).map(i => i.id), rates: { common: 70, rare: 25, legend: 5 }, dupRefund: 1, kind: 'shop' })),
+  ...GACHA_MACHINES.map(m => ({ id: m.id, name: m.name, currency: 'melchi', price: m.price, pool: ITEMS.filter(i => i.src === m.id && onSale(i)).map(i => i.id), rates: m.id.startsWith('g_') ? { common: 60, rare: 32, legend: 8 } : { common: 70, rare: 25, legend: 5 }, dupRefund: 1, kind: m.id.startsWith('g_') ? 'gacha' : 'room' })),
 ];
 // 확정 구매 가격: 일반 = 랜덤가×2 멸치, 레어 = 랜덤가 황금멸치, 전설 = 랜덤가×2 황금멸치
 export function buyPrice(id) {
-  const it = ITEM[id]; if (!it || it.src.startsWith('r_')) return null;
+  const it = ITEM[id]; if (!it || it.src.startsWith('r_') || it.gift) return null;
   if (it.limited && !xmasShopOpen()) return null;   // 크리스마스 한정: 기간이 지나면 못 삼 (가진 건 그대로)
   const base = (SHOPS.find(s => s.id === it.src) || GACHA_MACHINES.find(m => m.id === it.src)).price;
   return it.rarity === 'common' ? { currency: 'melchi', price: base * 2 } : { currency: 'gold', price: it.rarity === 'rare' ? base : base * 2 };

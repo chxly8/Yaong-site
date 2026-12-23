@@ -159,7 +159,7 @@ export function pushModal(api) {
 }
 
 // 크리스마스 업데이트 안내 (12/25까지 한 번만): 이벤트 아이템을 입은 고양이들이 춤추며 소개
-export function xmasNoticeModal(api, onDone = null) {
+export function xmasNoticeModal(api, onDone = null, { me = null, refreshMe = null } = {}) {
   const stage = h('div', { class: 'beta-stage xmas-stage' });
   const row = (icon, title, text) => h('div', { class: 'xn-row' }, h('span', { class: 'xn-ic' }, icon), h('p', {}, h('b', {}, title), h('br'), text));
   const body = h('div', { class: 'list beta' },
@@ -191,6 +191,25 @@ export function xmasNoticeModal(api, onDone = null) {
     const spin = t => { if (!alive) return; raf = requestAnimationFrame(spin); const s = (t - t0) / 1000; st.cats.forEach((c, i) => { c.root.rotation.y = Math.sin(s * 0.9 + i) * 0.6; }); };
     raf = requestAnimationFrame(spin);
   });
+  // 크리스마스 선물: 비매품 '하얀 산타 콧수염' (계정당 한 번, 서버에서 지급)
+  const gift = h('div', { class: 'xn-gift' }, h('div', { class: 'xn-gift-img' }), h('div', { class: 'xn-gift-txt' }, h('b', {}, '크리스마스 선물 도착!'), h('p', {}, '선물 상자를 여는 중…')));
+  body.append(gift);
+  (async () => {
+    const r = api.claimXmasGift ? await api.claimXmasGift() : { ok: false };
+    const txt = gift.querySelector('.xn-gift-txt'); txt.innerHTML = '';
+    if (!r || r.ok === false) { txt.append(h('b', {}, '크리스마스 선물'), h('p', {}, (r && r.msg) || '선물을 못 받았어. 잠시 뒤 다시 들어와 줘')); return; }
+    txt.append(h('b', {}, '🎁 하얀 산타 콧수염'), h('p', {}, '어디서도 팔지 않는 비매품 한정판 선물이에요!', h('br'), r.new === false ? '(이미 받은 선물이에요)' : '보관함에 넣어 뒀어요.'));
+    if (me) {
+      const { renderPortrait } = await import('./cat3d.js');
+      try { const url = await renderPortrait(me.equip.char || me.starter || 'yellow', ['x_gift_mustache'], { headOnly: true, size: 160 }); const im = new Image(); im.src = url; im.alt = '콧수염을 단 내 고양이'; gift.querySelector('.xn-gift-img').append(im); } catch (e) { }
+      const wear = h('button', { class: 'btn sm', onclick: async () => {
+        const { withItem } = await import('./shopui.js'); const acc = withItem(me.equip.acc || [], 'x_gift_mustache');
+        const rr = await api.equip({ acc }); if (rr && rr.ok === false) return toast(rr.msg || '착용 못 했어');
+        me.equip.acc = acc; refreshMe && refreshMe(); wear.disabled = true; wear.textContent = '착용했어!'; toast('콧수염 착용 완료! 메리 크리스마스', 'good'); } }, '바로 착용하기');
+      if ((me.equip.acc || []).includes('x_gift_mustache')) { wear.disabled = true; wear.textContent = '착용 중'; }
+      txt.append(wear);
+    }
+  })();
   body.append(h('button', { class: 'btn block xmas-go', onclick: () => { m.close(); finish(); } }, '크리스마스 구경 가기!'));
   return m;
 }

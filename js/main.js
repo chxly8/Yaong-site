@@ -244,9 +244,9 @@ async function homeScreen() {
     let pwaAsk = false; try { pwaAsk = isStandalone() && !localStorage.getItem('yaong_push_pwa'); } catch (e) {}
     if (flag || !(me.settings || {}).betaSeen || !(me.settings || {}).pushAsked || pwaAsk) setTimeout(async () => { if (!s.isConnected || document.querySelector('.beta-box')) { if (flag) try { sessionStorage.setItem('yaong_beta_pop', '1'); } catch (e) {} return; } const needBeta = flag || !(me.settings || {}).betaSeen; const ps = await pushState(); const needPush = (!(me.settings || {}).pushAsked || pwaAsk) && ps !== 'on' && ps !== 'unsupported'; if (pwaAsk) try { localStorage.setItem('yaong_push_pwa', '1'); } catch (e) {} if (needBeta) betaModal(api, needPush ? () => pushModal(api) : null); else if (needPush) pushModal(api); me.settings = { ...(me.settings || {}), betaSeen: true, pushAsked: true }; api.setSettings && api.setSettings(me.settings).catch(() => {}); }, 600); }
   // 크리스마스 업데이트 안내: 12/25까지 접속하는 사람에게 계정당 한 번 (베타 안내 등 다른 창이 있으면 닫힌 뒤에)
-  if (xmasShopOpen() && !(me.settings || {}).xmasNotice2026) {
+  if (xmasShopOpen() && !(me.settings || {}).xmasNotice2026b) {
     let tries = 0; const tryShow = () => { if (!s.isConnected || tries++ > 240) return; if (document.querySelector('.modal-bg')) return setTimeout(tryShow, 500);
-      me.settings = { ...(me.settings || {}), xmasNotice2026: true }; api.setSettings && api.setSettings({ xmasNotice2026: true }).catch(() => {}); xmasNoticeModal(api); };
+      me.settings = { ...(me.settings || {}), xmasNotice2026b: true }; api.setSettings && api.setSettings({ xmasNotice2026b: true }).catch(() => {}); xmasNoticeModal(api, null, { me, refreshMe }); };
     setTimeout(tryShow, 1400);
   }
   const wide = innerWidth > innerHeight;

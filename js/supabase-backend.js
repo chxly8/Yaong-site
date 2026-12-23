@@ -131,6 +131,7 @@ export class SupabaseBackend {
   async getRoom(id) { return this.rpc('get_room', { p_room: id }).catch(() => null); }
   async joinRoom(id, code) { return this.safe(async () => ({ room: await this.rpc('join_room', { p_room: id, p_code: code ?? null }) })); }
   async updateRoom(id, patch) { return this.safe(async () => ({ room: await this.rpc('update_room', { p_room: id, p_visibility: patch.visibility ?? null, p_max: patch.max ?? null, p_track: patch.track ?? null, set_track: 'track' in patch, p_title: 'title' in patch ? (patch.title || '') : null }) })); }
+  async claimXmasGift() { return this.safe(async () => this.rpc('claim_xmas_gift', {})); }
   async roomAway(id) { try { await this.rpc('room_away', { p_room: id }); } catch (e) { } }
   async setRoomEnv(id, env) { return this.safe(async () => ({ room: await this.rpc('set_room_env', { p_room: id, p_env: env }) })); }
   async roomBeat(id) { try { return await this.rpc('room_beat', { p_room: id }); } catch (e) { return null; } }

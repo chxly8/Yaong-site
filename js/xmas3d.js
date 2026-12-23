@@ -161,3 +161,38 @@ export function findSpots(W, want = 2, r = 0.55, avoid = [], nearSpawn = false) 
   for (const c of cand) { if (out.every(o => Math.hypot(o.x - c.x, o.z - c.z) > (nearSpawn ? 1.7 : 3))) out.push(c); if (out.length >= want) break; }
   return out;
 }
+// 초록 가랜드 + 전구 (a → b 사이에 처지게)
+export function garland(a, b, n = 18, sag = 0.25, bulbN = 12) {
+  const g = new THREE.Group(), A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), pts = [];
+  for (let i = 0; i <= n * 2; i++) { const k = i / (n * 2); const p = A.clone().lerp(B, k); p.y -= Math.sin(k * Math.PI) * sag; pts.push(p); }
+  const m1 = LM('#2f7a46'), m2 = LM('#3c9a56'), geo = new THREE.IcosahedronGeometry(0.075, 0);
+  pts.forEach((p, i) => { const s = mk(geo, i % 2 ? m1 : m2, [p.x, p.y, p.z], [i * 0.7, i * 1.3, 0]); g.add(s); });
+  const bp = []; for (let i = 1; i < bulbN; i++) { const k = i / bulbN; const p = A.clone().lerp(B, k); p.y -= Math.sin(k * Math.PI) * sag + 0.06; bp.push(p); }
+  const L = bulbs(g, bp, 0.04);
+  for (let i = 1; i < 4; i++) { const k = i / 4; const p = A.clone().lerp(B, k); p.y -= Math.sin(k * Math.PI) * sag; const r = mk(new THREE.SphereGeometry(0.05, 8, 6), LM('#e8323a'), [p.x, p.y - 0.06, p.z]); g.add(r); }
+  g.userData.tick = t => twinkle(L, t);
+  return g;
+}
+// 지팡이 사탕 기둥
+export function candyCane(h = 1.4) {
+  const g = new THREE.Group(), pts = [];
+  for (let i = 0; i <= 12; i++) pts.push(new THREE.Vector3(0, i / 12 * h, 0));
+  for (let i = 1; i <= 10; i++) { const a = i / 10 * Math.PI; pts.push(new THREE.Vector3(0.18 - Math.cos(a) * 0.18, h + Math.sin(a) * 0.18, 0)); }
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, 64, 256); x.fillStyle = '#e8323a'; for (let i = -4; i < 20; i++) { x.beginPath(); x.moveTo(0, i * 24); x.lineTo(64, i * 24 - 20); x.lineTo(64, i * 24 - 8); x.lineTo(0, i * 24 + 12); x.fill(); }
+  const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(1, 3);
+  g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 60, 0.07, 10), new THREE.MeshLambertMaterial({ map: tex })));
+  return g;
+}
+// 크리스마스 방 꾸미기: 벽 위쪽을 따라 가랜드·전구 + 뒷벽 리스 + 트리 옆 따뜻한 조명
+export function decorateWalls(scene, box, { lightAt = null, skipBackWreath = false } = {}) {
+  const out = [], y = box.y1 - 0.25, x0 = box.x0 + 0.05, x1 = box.x1 - 0.05, z0 = box.z0 + 0.05;
+  const seg = (a, b) => { const L = Math.hypot(b[0] - a[0], b[2] - a[2]); const n = Math.max(1, Math.round(L / 2.4)); for (let i = 0; i < n; i++) { const p = a.map((v, k) => v + (b[k] - v) * i / n), q = a.map((v, k) => v + (b[k] - v) * (i + 1) / n); const gl = garland(p, q, 10, 0.28, 7); scene.add(gl); out.push(gl); } };
+  seg([x0, y, z0], [x1, y, z0]);   // 뒷벽
+  seg([x0, y, z0], [x0, y, box.z1 - 0.3]); seg([x1, y, z0], [x1, y, box.z1 - 0.3]);   // 옆벽
+  if (!skipBackWreath) for (const fx of [0.2, 0.5, 0.8]) { const w = wreath(0.3); w.position.set(x0 + (x1 - x0) * fx, y - 0.8, z0 + 0.03); scene.add(w); }
+  // 천장을 가로지르는 줄 전구 (앞뒤로 세 줄)
+  for (const fz of [0.3, 0.55, 0.8]) { const z = box.z0 + (box.z1 - box.z0) * fz; const s = stringLights([x0, box.y1 + 0.05, z], [x1, box.y1 + 0.05, z], 22, 0.45); scene.add(s); out.push(s); }
+  if (lightAt) { const pl = new THREE.PointLight('#ffcf8a', 2.2, 5.5, 1.6); pl.position.set(lightAt[0], lightAt[1], lightAt[2]); scene.add(pl); out.push({ userData: { tick: t => { pl.intensity = 2.0 + Math.sin(t * 3) * 0.25 + Math.sin(t * 7.3) * 0.1; } } }); }
+  return out;
+}

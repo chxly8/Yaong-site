@@ -71,7 +71,7 @@ export function itemDetail(id, ctx, { owned = false, onBought } = {}) {
     updateWallet(r.melchi, r.gold); await ctx.refreshMe(); toast(`${it.name} 샀어!`, 'good'); completeToast(r.complete); onBought && onBought(); m.close(); close();
     if (wear) resultsModal([{ item: id, dup: false, gold: 0 }], ctx, '새 아이템!');
   } }, '사기 ', cur(P.currency), ' ' + P.price));
-  else btns.append(h('p', { class: 'muted', style: { margin: 0 } }, it.limited ? '크리스마스 한정 판매가 끝났어 (가진 건 그대로 남아)' : '이건 가챠머신에서만 나와'));
+  else btns.append(h('p', { class: 'muted', style: { margin: 0 } }, it.gift ? '크리스마스 선물로만 받을 수 있는 비매품이야' : it.limited ? '크리스마스 한정 판매가 끝났어 (가진 건 그대로 남아)' : '이건 가챠머신에서만 나와'));
   btns.append(h('button', { class: 'btn ghost', onclick: () => { m.close(); close(); } }, '닫기'));
   body.append(btns);
   return m;

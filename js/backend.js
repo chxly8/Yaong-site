@@ -419,6 +419,7 @@ class DemoBackend {
     this._commit(); return { ok: true, room: r };
   }
   async roomAway(id) { }
+  async claimXmasGift() { const u = this._need(); if (Date.now() >= Date.parse('2026-12-26T00:00:00+09:00')) return { ok: false, msg: '선물 받을 수 있는 기간이 끝났어' }; const had = this._has('x_gift_mustache'); if (!had) this.db.inventory[u.id].push({ item: 'x_gift_mustache', at: now() }); this._commit(); return { ok: true, new: !had }; }
   async setRoomEnv(id, env) { const r = this.db.rooms.find(x => x.id === id); if (!r) return { ok: false, msg: '방이 닫혔어' }; if (r.host !== this.uid) return { ok: false, msg: '방장만 바꿀 수 있어' };
     r.env = env && env.mode === 'manual' ? { mode: 'manual', time: ['dawn', 'day', 'sunset', 'night'].includes(env.time) ? env.time : 'day', weather: ['clear', 'cloudy', 'rain', 'snow'].includes(env.weather) ? env.weather : 'clear' } : { mode: 'real' };
     this._commit(); return { ok: true, room: await this.getRoom(id) }; }

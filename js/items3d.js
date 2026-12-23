@@ -437,6 +437,15 @@ function accParts(look, over) {
     for (let i = 0; i < 4; i++) { const a = -0.45 + i * 0.3; const p = onHead(a, 1.02, 0.06); g.add(mk(Gs.sph(0.12), m, [p.x, p.y - 0.18, p.z + 0.02], [0, 0, 0], [1, 1.3, 0.75])); }
     g.add(mk(Gs.sph(0.12), m, [0, 0.74, (onHead(0, 1.0, 0.06)).z - 0.02], [0, 0, 0], [1.2, 1.2, 0.7]));
   }
+  if (k === 'mustache') {   // 선물용 하얀 콧수염: 코 아래 양쪽으로 말려 올라간 복슬 수염
+    const m = clothMat({ c: '#ffffff', pat: PATS.fluffy }), base = onHead(0, 1.13, 0.02);
+    for (const s of [-1, 1]) {
+      const pts = []; for (let i = 0; i <= 12; i++) { const t = i / 12, x = s * (0.03 + t * 0.4), y = 1.13 - Math.sin(t * Math.PI * 0.85) * 0.06 + Math.pow(t, 3) * 0.13; const p = onHead(Math.asin(Math.max(-1, Math.min(1, x / 0.8))), y, 0.05) || base; pts.push([x, y, p.z + 0.03]); }
+      g.add(mk(taperTube(pts, 0.1, 0.035, 28, 12), m));
+      g.add(mk(Gs.sph(0.05), m, [pts[12][0] + s * 0.005, pts[12][1] + 0.035, pts[12][2] - 0.01]));
+    }
+    g.add(mk(Gs.sph(0.08), m, [0, 1.14, base.z + 0.05], [0, 0, 0], [1.35, 0.85, 0.85]));
+  }
   if (k === 'rednose') { const p = onHead(0, 1.25, 0.03); g.add(mk(Gs.sph(0.075), new THREE.MeshToonMaterial({ color: '#ff3030', emissive: '#8a0000' }), [p.x, p.y, p.z + 0.03])); g.add(mk(Gs.sph(0.022), T('#ffffff'), [p.x - 0.025, p.y + 0.03, p.z + 0.095])); }
   if (k === 'holly') { const f = new THREE.Group(); for (const s of [-1, 1]) { const lf = mk(Gs.sph(0.07), T('#2f8a4a'), [s * 0.07, 0.01, 0], [0, 0, s * 0.5], [1.6, 0.55, 0.25]); f.add(lf); } for (let i = 0; i < 3; i++) f.add(mk(Gs.sph(0.032), T('#e8323a'), [(i - 1) * 0.035, 0.04 + (i % 2) * 0.025, 0.03])); pinAt(f); }
   if (k === 'canepin') { const f = new THREE.Group(); const pts = [[0, -0.11, 0], [0, 0.06, 0], [0.02, 0.1, 0], [0.06, 0.11, 0], [0.09, 0.08, 0]]; f.add(mk(taperTube(pts, 0.022, 0.022, 24, 8), T('#ffffff'))); for (let i = 0; i < 5; i++) f.add(mk(Gs.tor(0.024, 0.007, Math.PI * 2, 4, 10), T('#e8323a'), [0, -0.09 + i * 0.035, 0], [Math.PI / 2 + 0.4, 0, 0])); pinAt(f, -0.75, 1.7); }
@@ -658,6 +667,14 @@ export function buildPenModel(look) {
     if (p === 'rainbow') ['#ff6b6b', '#ffb84d', '#ffe066', '#6bd17a', '#5aa8ff', '#a77bff'].forEach((cc, i) => g.add(mk(Gs.cyl(0.029, 0.029, 0.05, 6), T(cc), [0, -0.1 + i * 0.055, 0])));
     g.add(mk(Gs.cone(0.028, 0.07, 6), T('#f0d0a0'), [0, -0.165, 0], [Math.PI, 0, 0])); g.add(mk(Gs.cone(0.01, 0.025, 6), T(p === 'rainbow' ? '#ff6b6b' : '#333'), [0, -0.19, 0], [Math.PI, 0, 0]));
     cap.add(mk(Gs.cyl(0.029, 0.029, 0.03, 8), T('#c9ced8'))); if (p === 'star') { const s = star(0.05, '#ffe066'); s.position.set(0, 0.05, 0); cap.add(s); } else cap.add(mk(Gs.cyl(0.027, 0.027, 0.03, 8), T('#ffb3c6'), [0, 0.03, 0]));
+  } else if (p === 'cane') {   // 지팡이사탕 펜
+    g.add(mk(Gs.cyl(0.028, 0.026, 0.3, 12), T('#ffffff'), [0, 0.05, 0])); for (let i = 0; i < 6; i++) g.add(mk(Gs.tor(0.028, 0.008, Math.PI * 2, 4, 12), T('#e8323a'), [0, -0.08 + i * 0.045, 0], [Math.PI / 2 + 0.35, 0, 0]));
+    g.add(mk(Gs.cone(0.026, 0.07, 12), T('#c9ced8'), [0, -0.135, 0], [Math.PI, 0, 0])); g.add(mk(Gs.cyl(0.004, 0.004, 0.03, 4), T('#333'), [0, -0.18, 0]));
+    cap.add(mk(taperTube([[0, -0.02, 0], [0, 0.04, 0], [0.025, 0.08, 0], [0.06, 0.08, 0], [0.075, 0.05, 0]], 0.026, 0.024, 20, 8), T('#ffffff'))); cap.add(mk(Gs.tor(0.027, 0.008, Math.PI * 2, 4, 12), T('#e8323a'), [0.01, 0.065, 0], [0, 0, 0.9]));
+  } else if (p === 'santa') {   // 산타 볼펜
+    g.add(mk(Gs.cyl(0.028, 0.026, 0.3, 12), T('#d83a3a'), [0, 0.05, 0])); g.add(mk(Gs.cyl(0.03, 0.03, 0.03, 12), T('#2a2a2a'), [0, 0.0, 0])); g.add(mk(Gs.box(0.016, 0.022, 0.012), T(0xffd34d), [0, 0.0, 0.028]));
+    g.add(mk(Gs.cone(0.026, 0.07, 12), T('#c9ced8'), [0, -0.135, 0], [Math.PI, 0, 0])); g.add(mk(Gs.cyl(0.004, 0.004, 0.03, 4), T('#333'), [0, -0.18, 0]));
+    cap.add(mk(Gs.cyl(0.034, 0.034, 0.025, 12), T('#ffffff'))); cap.add(mk(Gs.cone(0.03, 0.08, 12), T('#d83a3a'), [0.008, 0.05, 0], [0, 0, -0.3])); cap.add(mk(Gs.sph(0.016), T('#ffffff'), [0.03, 0.085, 0]));
   } else if (p === 'feather') {
     g.add(mk(Gs.cyl(0.012, 0.01, 0.3, 6), T('#e8e0d0'), [0, 0.0, 0])); g.add(mk(Gs.cone(0.012, 0.05, 6), T('#333'), [0, -0.175, 0], [Math.PI, 0, 0]));
     cap.add(mk(Gs.sph(0.07), T('#ffffff'), [0.02, 0.09, 0], [0, 0, -0.2], [0.35, 1.6, 0.08]));
@@ -720,7 +737,9 @@ export const coversHead = id => { const it = ITEM[id]; if (!it) return false; co
 // 이어폰·헤드폰 모델 (그림·공부방 공용)
 export function buildEarModel(L) {
   const g = new THREE.Group(), m = new THREE.MeshToonMaterial({ color: L.c });
-  if (L.head) { g.add(new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 8, 24, Math.PI), m)); for (const s of [-1, 1]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 20), m); cup.rotation.z = Math.PI / 2; cup.position.set(s * 0.3, -0.02, 0); g.add(cup); if (L.head === 'cat') { const e = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.12, 4), m); e.position.set(s * 0.18, 0.25, 0); g.add(e); } if (L.head === 'retro') { const p = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), new THREE.MeshToonMaterial({ color: '#ff9a3c' })); p.scale.set(0.5, 1, 1); p.position.set(s * 0.25, -0.02, 0); g.add(p); } } return g; }
+  if (L.head) { g.add(new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 8, 24, Math.PI), m)); for (const s of [-1, 1]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 20), m); cup.rotation.z = Math.PI / 2; cup.position.set(s * 0.3, -0.02, 0); g.add(cup); if (L.head === 'cat') { const e = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.12, 4), m); e.position.set(s * 0.18, 0.25, 0); g.add(e); } if (L.head === 'retro') { const p = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), new THREE.MeshToonMaterial({ color: '#ff9a3c' })); p.scale.set(0.5, 1, 1); p.position.set(s * 0.25, -0.02, 0); g.add(p); }
+    if (L.head === 'rudolph') { const am = new THREE.MeshToonMaterial({ color: '#6a4226' }); const a = new THREE.Group(); a.position.set(s * 0.16, 0.27, 0); a.rotation.z = -s * 0.35; a.add(mk(Gs.cyl(0.014, 0.018, 0.2, 6), am, [0, 0.1, 0])); a.add(mk(Gs.cyl(0.01, 0.013, 0.1, 6), am, [s * 0.04, 0.13, 0], [0, 0, -s * 0.9])); a.add(mk(Gs.cyl(0.01, 0.013, 0.08, 6), am, [-s * 0.03, 0.18, 0], [0, 0, s * 0.7])); g.add(a); }
+    if (L.head === 'santa') { const f = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.035, 8, 18), new THREE.MeshToonMaterial({ color: '#ffffff' })); f.rotation.y = Math.PI / 2; f.position.set(s * 0.34, -0.02, 0); g.add(f); if (s > 0) g.add(mk(Gs.sph(0.045), new THREE.MeshToonMaterial({ color: '#ffffff' }), [0, 0.34, 0])); } } return g; }
   if (L.neck) { g.add(new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.03, 8, 24, Math.PI * 1.4), m)); return g; }
   for (const s of [-1, 1]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 14, 10), m); b.position.set(s * 0.1, 0.05, 0); g.add(b); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.016, 0.12, 8), m); st.position.set(s * 0.1, -0.03, 0); g.add(st); }
   if (L.wireless) { const cs = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.15, 0.08), m); cs.position.set(0, -0.2, 0); g.add(cs); }

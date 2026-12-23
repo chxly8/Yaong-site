@@ -1,7 +1,7 @@
 // 상점가 마을 · 가게 외관 · 가게 내부(공부방의 1/2 크기) 만들기 도구
 import { FEATURES } from './data.js';
 import * as THREE from 'three';
-import { xmasTree, presentPile, sleigh, reindeer, snowman, wreath, stringLights } from './xmas3d.js';
+import { xmasTree, presentPile, sleigh, reindeer, snowman, wreath, stringLights, garland, candyCane } from './xmas3d.js';
 import { xmasShopOpen } from './theme.js';
 import { SHOPS, GACHA_MACHINES } from './catalog.js';
 import { buildMachine } from './gachamachine.js';
@@ -313,7 +313,12 @@ export function buildTown(scene, { xmas = false } = {}) {
   const F = fountain(); scene.add(F); anims.push(F); obstacles.push({ x: 0, z: 0, r: 2.75 });
   if (xmas) {   // 크리스마스: 분수 자리에 대형 트리 + 선물 더미
     F.visible = false; obstacles.push({ x: 0, z: 0, r: 3.25 });
-    const T = new THREE.Group(); T.add(xmasTree(7.2)); T.add(presentPile(12, 3.0, 3)); T.userData.tick = t => T.children[0].userData.tick(t); scene.add(T); anims.push(T);
+    const T = new THREE.Group(); T.add(xmasTree(7.2)); T.add(presentPile(12, 3.0, 3)); const tl = new THREE.PointLight('#ffd59a', 3.0, 14, 1.4); tl.position.set(0, 3.2, 0); T.add(tl);
+    T.userData.tick = t => { T.children[0].userData.tick(t); tl.intensity = 2.8 + Math.sin(t * 2.4) * 0.35; }; scene.add(T); anims.push(T);
+    // 광장 입구마다 지팡이 사탕 기둥 + 기둥 사이 가랜드
+    for (const [ax, az] of [[0, -1], [1, 0], [-1, 0], [0, 1]]) { const px = -az, pz = ax, r = PLAZA + 0.7, w = RW + 0.45; const posts = [-1, 1].map(s => [ax * r + px * w * s, az * r + pz * w * s]);
+      posts.forEach(([x, z], k) => { const c = candyCane(1.9); c.position.set(x, 0, z); c.rotation.y = Math.atan2(ax, az) + (k ? Math.PI : 0); scene.add(c); obstacles.push({ x, z, r: 0.22 }); });
+      const gl = garland([posts[0][0], 2.0, posts[0][1]], [posts[1][0], 2.0, posts[1][1]], 14, 0.35, 10); scene.add(gl); anims.push(gl); }
     // 남쪽 잔디: 산타 썰매와 루돌프 두 마리 · 남서쪽: 눈사람 둘 · 동서 잔디: 선물 더미
     const sl = sleigh(1.25); sl.position.set(7.2, 0, 12.6); sl.rotation.y = Math.PI; scene.add(sl); obstacles.push({ x: 7.2, z: 12.7, r: 1.0 }, { x: 7.2, z: 11.8, r: 0.7 });
     for (const [x, z] of [[6.7, 10.2], [7.7, 10.2], [6.7, 8.9], [7.7, 8.9]].slice(0, 2)) { const r = reindeer(1.0); r.position.set(x, 0, z); r.rotation.y = Math.PI; scene.add(r); anims.push(r); obstacles.push({ x, z, r: 0.55 }); }
@@ -335,7 +340,8 @@ export function buildTown(scene, { xmas = false } = {}) {
     const c = Math.cos(fr.yaw), s2 = Math.sin(fr.yaw), dl = f.userData.door;
     const doorPos = [fr.cx + dl[0] * c + dl[1] * s2, fr.cz - dl[0] * s2 + dl[1] * c];
     doors.push({ id: sid, x: doorPos[0], z: doorPos[1], yaw: fr.yaw, fr });
-    if (xmas) { const wr = wreath(0.28); wr.position.set(dl[0], 2.62, dl[1] + 0.12); f.add(wr); }
+    if (xmas) { const wr = wreath(0.28); wr.position.set(dl[0], 2.62, dl[1] + 0.12); f.add(wr);
+      if (!f.userData.xtree) { const ls = stringLights([-SHOP_W / 2 + 0.15, 4.72, SHOP_D / 2 + 0.12], [SHOP_W / 2 - 0.15, 4.72, SHOP_D / 2 + 0.12], 20, 0.3); f.add(ls); f.userData.tick = t => ls.userData.tick(t); if (!anims.includes(f)) anims.push(f); } }
     obstacles.push({ shop: sid, fr, hw: SHOP_W / 2 + 0.25, hd: SHOP_D / 2 + 0.55 });
     shops.push({ S, fr, facade: f });
     // 가게 옆 골목: 나무 화분 · 울타리 · 덤불 (가게끼리 붙어 보이지 않게)

@@ -365,7 +365,9 @@ export function makeNav(bounds, obstacles, cell = 0.25) {
   }
   // 나중에 놓는 물건(크리스마스 트리 등) 자리 막기
   const block = (bx, bz, br) => { for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = x0 + i * cell, z = z0 + j * cell; if (Math.hypot(x - bx, z - bz) < br + R) blocked[i + j * nx] = 1; } };
-  return { path, free: (x, z) => free(...toC(x, z)), block };
+  // 격자 바깥(벽 쪽)은 막힘으로 — 예전엔 가장자리 칸으로 반올림돼서 벽을 뚫고 나갈 수 있었음
+  const inside = (x, z) => x >= x0 - cell * 0.5 && x <= x1 + cell * 0.5 && z >= z0 - cell * 0.5 && z <= z1 + cell * 0.5;
+  return { path, free: (x, z) => inside(x, z) && free(...toC(x, z)), inside, block };
 }
 // 공부방 가챠머신 자리 (필기구 · 책 · 컵홀더 · 이어폰)
 const MACH_HALF = [0.36, 0.3];
